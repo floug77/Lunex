@@ -1,0 +1,26 @@
+name: vt-check
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Query VirusTotal UI
+        run: |
+          for h in 64908D601C791F6472EC4B07AAC66A3E9E6DBBB921CB3B85406EEC91AE2852F0 8B7043F57A66BB356F5536B6C05A425D0612FF9D9CB89E268FA690BD613C9A09 DC431C0A34533A85D2D1B7C7AEA294AED61D0D629CF43E24448633ED128376FF; do
+            echo "=== $h ==="
+            code=$(curl -sS -o "body-$h.json" -w '%{http_code}' \
+              -H 'x-tool: vt-ui-main' \
+              -H 'accept: application/json' \
+              -H 'user-agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64)' \
+              "https://www.virustotal.com/ui/files/$h")
+            echo "HTTP $code"
+            head -c 1200 "body-$h.json" || true
+            echo
+          done
