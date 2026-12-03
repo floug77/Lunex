@@ -7,11 +7,15 @@
 
 - [x] Исходный код опубликован: <https://github.com/floug77/Lunex>
 - [x] Лицензия GPL-3.0-or-later (`LICENSE`)
-- [x] SHA-256, VirusTotal и инструкция (`README.md`, `SECURITY.md`)
+- [x] SHA-256, VirusTotal, Jotti и инструкция (`README.md`, `SECURITY.md`)
 - [x] Страница загрузки на GitHub Pages (`docs/`)
 - [x] Тексты для Telegram, Pikabu, Habr, Shorts
 - [x] Тексты для каталогов и шаблон для блогеров
-- [x] winget-манифест и PR
+- [x] winget-манифест, `winget validate` и PR:
+      <https://github.com/microsoft/winget-pkgs/pull/496039>
+
+VirusTotal не принимает загрузки с этого хоста (reCAPTCHA и блокировка сети).
+Проверенный отчёт Jotti: 13 движков, обнаружений нет.
 
 ## Нужен вход в аккаунт
 
