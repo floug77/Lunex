@@ -63,7 +63,7 @@ signed launcher updates.
 
 ### Install
 
-1. Open the [Releases](https://github.com/floug77/lunex-releases/releases) page.
+1. Open the [Releases](https://github.com/floug77/Lunex/releases) page.
 2. Download `Lunex_1.5.2_x64-setup.exe` or `Lunex_1.5.2_x64_en-US.msi`.
 3. Run the installer and start Lunex from the desktop shortcut or the Start menu.
 
@@ -194,7 +194,7 @@ Lunex — это настольный лаунчер для **Minecraft: Java Ed
 
 ### Установка
 
-1. Откройте страницу [Releases](https://github.com/floug77/lunex-releases/releases).
+1. Откройте страницу [Releases](https://github.com/floug77/Lunex/releases).
 2. Скачайте `Lunex_1.5.2_x64-setup.exe` или `Lunex_1.5.2_x64_en-US.msi`.
 3. Запустите установщик и откройте Lunex с ярлыка на рабочем столе или из меню
    «Пуск».

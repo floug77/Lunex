@@ -6,7 +6,7 @@ PublisherUrl: https://github.com/floug77
 PublisherSupportUrl: https://github.com/floug77/Lunex/issues
 Author: Lunex
 PackageName: Lunex
-PackageUrl: https://floug77.github.io/Lunex/
+PackageUrl: https://github.com/floug77/Lunex
 License: GPL-3.0-or-later
 LicenseUrl: https://github.com/floug77/Lunex/blob/main/LICENSE
 Copyright: Copyright (c) 2026 Lunex
@@ -28,6 +28,6 @@ Tags:
 - quilt
 - forge
 - neoforge
-ReleaseNotesUrl: https://github.com/floug77/lunex-releases/releases/tag/v1.5.2
+ReleaseNotesUrl: https://github.com/floug77/Lunex/releases/tag/v1.5.2
 ManifestType: defaultLocale
 ManifestVersion: 1.6.0
