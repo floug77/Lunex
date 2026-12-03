@@ -26,6 +26,9 @@ Jotti (13 engines, no detections):
 
 - [Lunex_1.5.2_x64-setup.exe](https://virusscan.jotti.org/en-US/filescanjob/qltmesjqwq)
 
+VirusTotal pages become available after a file has been uploaded there. The
+Jotti scan was run against the published 1.5.2 installer and is available now.
+
 The installer does not have an Authenticode signature yet. Windows SmartScreen
 may show a warning on first launch. The updater artifacts are signed separately
 with a Minisign key and are verified by the launcher before installation.
@@ -75,6 +78,10 @@ VirusTotal:
 Jotti (13 движков, обнаружений нет):
 
 - [Lunex_1.5.2_x64-setup.exe](https://virusscan.jotti.org/en-US/filescanjob/qltmesjqwq)
+
+Страницы VirusTotal становятся доступны после загрузки файла на VirusTotal.
+Сканирование Jotti выполнено для опубликованного установщика 1.5.2 и доступно
+сейчас.
 
 У установщика пока нет подписи Authenticode, поэтому Windows SmartScreen может
 показать предупреждение при первом запуске. Артефакты автообновления подписаны
