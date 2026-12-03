@@ -1,0 +1,87 @@
+[package]
+name = "lunex"
+version = "1.5.2"
+description = "Lunex — a clean Minecraft: Java Edition launcher"
+authors = ["Lunex"]
+edition = "2021"
+rust-version = "1.77"
+license = "GPL-3.0-or-later"
+repository = "https://github.com/floug77/Lunex"
+
+[lib]
+name = "lunex_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = ["tray-icon"] }
+tauri-plugin-dialog = "2"
+tauri-plugin-fs = "2"
+tauri-plugin-opener = "2"
+tauri-plugin-updater = "2"
+tauri-plugin-deep-link = "2"
+tauri-plugin-single-instance = "2"
+tauri-plugin-window-state = "2"
+tauri-plugin-notification = "2"
+tauri-plugin-process = "2"
+
+tokio = { version = "1", features = ["full"] }
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json", "stream", "gzip", "multipart"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+anyhow = "1"
+sha1 = "0.10"
+sha2 = "0.10"
+hex = "0.4"
+zip = { version = "2.2", default-features = false, features = ["deflate", "time"] }
+futures = "0.3"
+uuid = { version = "1", features = ["v4", "v5", "serde"] }
+md5 = "0.7"
+keyring = { version = "3", features = ["apple-native", "windows-native", "sync-secret-service", "crypto-rust"] }
+rusqlite = { version = "0.32", features = ["bundled", "chrono"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+directories = "5"
+base64 = "0.22"
+chrono = { version = "0.4", features = ["serde"] }
+regex = "1"
+once_cell = "1"
+urlencoding = "2"
+sysinfo = "0.33"
+serde_with = "3"
+tokio-util = "0.7"
+bytes = "1"
+flate2 = "1"
+tar = "0.4"
+parking_lot = "0.12"
+toml = "0.8"
+async-trait = "0.1"
+
+[target.'cfg(windows)'.dependencies]
+winreg = "0.52"
+windows = { version = "0.62", features = [
+    "Foundation",
+    "Media",
+    "Media_Control",
+    "Storage",
+    "Storage_Streams",
+    "Win32_Media_Audio",
+    "Win32_Media_Audio_Endpoints",
+    "Win32_System_Com",
+    "Win32_System_Com_StructuredStorage",
+    "Win32_System_Threading",
+    "Win32_System_Variant",
+    "Win32_System_WinRT",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "s"
+panic = "abort"
+strip = true

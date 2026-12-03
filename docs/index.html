@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Lunex — лаунчер Minecraft: Java Edition</title>
+  <meta name="description" content="Lunex — бесплатный лаунчер Minecraft: Java Edition с интерфейсом Material 3 Expressive, сборками Fabric, Quilt, Forge и NeoForge, каталогом Modrinth и CurseForge.">
+  <link rel="icon" href="icon.png">
+  <style>
+    :root {
+      --bg: #f7f8fc;
+      --surface: #ffffff;
+      --surface-2: #eef1fb;
+      --text: #16181d;
+      --muted: #5b6170;
+      --accent: #4356d6;
+      --accent-2: #6b7cff;
+      --border: #e2e6f0;
+      --ok: #1f7a4d;
+      --radius: 24px;
+      --shadow: 0 18px 50px rgba(28, 35, 70, .10);
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #111318;
+        --surface: #181b22;
+        --surface-2: #20242e;
+        --text: #f2f3f7;
+        --muted: #a7adbd;
+        --accent: #8f9dff;
+        --accent-2: #b3bcff;
+        --border: #2a2f3a;
+        --shadow: 0 18px 50px rgba(0, 0, 0, .35);
+      }
+    }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      background:
+        radial-gradient(1100px 600px at 15% -10%, rgba(107, 124, 255, .18), transparent 60%),
+        radial-gradient(900px 500px at 100% 0%, rgba(67, 86, 214, .12), transparent 55%),
+        var(--bg);
+      color: var(--text);
+      font-family: "Segoe UI", system-ui, -apple-system, "Manrope", sans-serif;
+      line-height: 1.55;
+    }
+    a { color: var(--accent); }
+    .wrap { width: min(1120px, calc(100% - 40px)); margin: 0 auto; }
+    header {
+      position: sticky; top: 0; z-index: 20;
+      backdrop-filter: blur(16px);
+      background: color-mix(in srgb, var(--bg) 80%, transparent);
+      border-bottom: 1px solid var(--border);
+    }
+    .nav { display: flex; align-items: center; gap: 18px; padding: 14px 0; }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; color: var(--text); text-decoration: none; margin-right: auto; }
+    .brand img { width: 34px; height: 34px; border-radius: 10px; }
+    .nav a.link { color: var(--muted); text-decoration: none; font-size: 14px; }
+    .nav a.link:hover { color: var(--text); }
+    .nav .btn { padding: 9px 16px; font-size: 14px; }
+    @media (max-width: 720px) { .nav a.link { display: none; } }
+
+    .hero { padding: 74px 0 30px; text-align: center; }
+    .hero .logo { width: 92px; height: 92px; border-radius: 26px; box-shadow: var(--shadow); }
+    .pill {
+      display: inline-flex; align-items: center; gap: 8px;
+      margin: 18px 0 10px; padding: 7px 14px; border-radius: 999px;
+      background: var(--surface); border: 1px solid var(--border);
+      color: var(--muted); font-size: 13px;
+    }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); }
+    h1 { font-size: clamp(38px, 6vw, 68px); line-height: 1.05; letter-spacing: -.03em; margin: 12px auto 18px; max-width: 900px; }
+    .lead { font-size: clamp(16px, 2.2vw, 20px); color: var(--muted); max-width: 760px; margin: 0 auto 28px; }
+    .actions { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; }
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+      padding: 13px 22px; border-radius: 999px; border: 1px solid var(--border);
+      background: var(--surface); color: var(--text); text-decoration: none;
+      font-weight: 600; transition: transform .15s ease, box-shadow .15s ease;
+    }
+    .btn:hover { transform: translateY(-1px); box-shadow: 0 10px 24px rgba(0,0,0,.10); }
+    .btn.primary { background: linear-gradient(135deg, var(--accent), var(--accent-2)); border: 0; color: #fff; }
+    .small { color: var(--muted); font-size: 13px; margin-top: 16px; }
+
+    section { padding: 54px 0; }
+    h2 { font-size: clamp(26px, 4vw, 38px); letter-spacing: -.02em; margin: 0 0 10px; }
+    .section-lead { color: var(--muted); margin: 0 0 28px; max-width: 760px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; }
+    .card {
+      background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+      padding: 22px; box-shadow: 0 8px 26px rgba(28, 35, 70, .04);
+    }
+    .card .icon {
+      width: 44px; height: 44px; border-radius: 14px; display: grid; place-items: center;
+      background: var(--surface-2); font-size: 22px; margin-bottom: 14px;
+    }
+    .card h3 { margin: 0 0 6px; font-size: 17px; }
+    .card p { margin: 0; color: var(--muted); font-size: 14px; }
+
+    .panel {
+      background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+      padding: 26px; box-shadow: var(--shadow);
+    }
+    table { width: 100%; border-collapse: collapse; font-size: 14px; }
+    th, td { text-align: left; padding: 12px 10px; border-bottom: 1px solid var(--border); vertical-align: top; }
+    th { color: var(--muted); font-weight: 600; }
+    code, .hash { font-family: ui-monospace, "Cascadia Code", Consolas, monospace; font-size: 12.5px; word-break: break-all; }
+    pre {
+      background: var(--surface-2); border: 1px solid var(--border); border-radius: 14px;
+      padding: 14px 16px; overflow-x: auto; font-size: 13px;
+    }
+    .callout {
+      display: flex; gap: 12px; align-items: flex-start;
+      background: color-mix(in srgb, var(--accent) 8%, var(--surface));
+      border: 1px solid color-mix(in srgb, var(--accent) 25%, var(--border));
+      border-radius: 16px; padding: 14px 16px; margin-top: 18px; font-size: 14px;
+    }
+    .split { display: grid; grid-template-columns: 1.1fr .9fr; gap: 18px; }
+    @media (max-width: 860px) { .split { grid-template-columns: 1fr; } }
+
+    .downloads { display: flex; flex-wrap: wrap; gap: 12px; margin: 18px 0 8px; }
+    .downloads .btn { min-width: 230px; }
+
+    footer { border-top: 1px solid var(--border); padding: 30px 0 46px; color: var(--muted); font-size: 14px; }
+    footer .wrap { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; justify-content: space-between; }
+    footer a { color: var(--muted); }
+    .to-top { text-decoration: none; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="wrap nav">
+      <a class="brand" href="#top"><img src="icon.png" alt=""> Lunex</a>
+      <a class="link" href="#features">Возможности</a>
+      <a class="link" href="#security">Безопасность</a>
+      <a class="link" href="#download">Скачать</a>
+      <a class="link" href="https://github.com/floug77/Lunex">GitHub</a>
+      <a class="btn primary" href="#download">Скачать</a>
+    </div>
+  </header>
+
+  <main id="top">
+    <section class="hero wrap">
+      <img class="logo" src="icon.png" alt="Lunex">
+      <div class="pill"><span class="dot"></span> Версия 1.5.2 · Windows 10/11 x64</div>
+      <h1>Лаунчер Minecraft, который приятно открывать</h1>
+      <p class="lead">Material 3 Expressive, сборки Fabric, Quilt, Forge и NeoForge, каталог Modrinth и CurseForge, Microsoft и оффлайн-аккаунты, бэкапы миров и подписанные автообновления.</p>
+      <div class="actions">
+        <a class="btn primary" href="https://github.com/floug77/lunex-releases/releases/download/v1.5.2/Lunex_1.5.2_x64-setup.exe">Скачать установщик</a>
+        <a class="btn" href="https://github.com/floug77/lunex-releases/releases/download/v1.5.2/Lunex_1.5.2_x64_en-US.msi">Скачать MSI</a>
+      </div>
+      <p class="small">Бесплатно · Открытый код · GPL-3.0 · Без рекламы</p>
+    </section>
+
+    <section id="features" class="wrap">
+      <h2>Что внутри</h2>
+      <p class="section-lead">Всё, что нужно для игры, в одном приложении — без ручной установки библиотек и ресурсов.</p>
+      <div class="grid">
+        <div class="card"><div class="icon">🎨</div><h3>Material 3 Expressive</h3><p>Светлая тема по умолчанию, тёмная тема, семь акцентных цветов и выбор собственного.</p></div>
+        <div class="card"><div class="icon">🧩</div><h3>Любые сборки</h3><p>Fabric, Quilt, Forge и NeoForge. Группы, свои иконки, копирование, экспорт и отдельные аргументы запуска.</p></div>
+        <div class="card"><div class="icon">🛒</div><h3>Modrinth и CurseForge</h3><p>Поиск, страницы проектов, зависимости, модпаки, проверка обновлений и предупреждения о конфликтах.</p></div>
+        <div class="card"><div class="icon">👤</div><h3>Аккаунты и скины</h3><p>Microsoft и оффлайн-аккаунты, скины, плащи, пресеты и 3D-предпросмотр.</p></div>
+        <div class="card"><div class="icon">💾</div><h3>Бэкапы миров</h3><p>Резервные копии с восстановлением, удалением и автоматической ротацией архивов.</p></div>
+        <div class="card"><div class="icon">☕</div><h3>Java и память</h3><p>Автоматическая загрузка Adoptium JRE, расчёт рекомендованной RAM и пресеты JVM.</p></div>
+        <div class="card"><div class="icon">🎵</div><h3>Медиаплеер</h3><p>Системный медиацентр Windows: трек, управление, громкость приложения и mute.</p></div>
+        <div class="card"><div class="icon">🔄</div><h3>Автообновления</h3><p>Подписанные обновления по стабильному и бета-каналу. Подпись проверяется перед установкой.</p></div>
+      </div>
+    </section>
+
+    <section id="security" class="wrap">
+      <h2>Безопасность и проверка</h2>
+      <p class="section-lead">Файлы можно проверить по SHA-256 и отчёту VirusTotal. Исходный код открыт — сборку можно повторить самостоятельно.</p>
+      <div class="split">
+        <div class="panel">
+          <table>
+            <thead><tr><th>Файл</th><th>SHA-256</th></tr></thead>
+            <tbody>
+              <tr><td><code>Lunex_1.5.2_x64-setup.exe</code></td><td class="hash">64908D601C791F6472EC4B07AAC66A3E9E6DBBB921CB3B85406EEC91AE2852F0</td></tr>
+              <tr><td><code>Lunex_1.5.2_x64_en-US.msi</code></td><td class="hash">8B7043F57A66BB356F5536B6C05A425D0612FF9D9CB89E268FA690BD613C9A09</td></tr>
+            </tbody>
+          </table>
+          <pre>Get-FileHash .\Lunex_1.5.2_x64-setup.exe -Algorithm SHA256</pre>
+          <div class="callout">
+            <span>ℹ️</span>
+            <div>У установщика пока нет подписи Authenticode, поэтому Windows SmartScreen может показать предупреждение. Проверьте хеш и отчёт VirusTotal или соберите Lunex из исходников.</div>
+          </div>
+        </div>
+        <div class="panel">
+          <h3 style="margin-top:0">Проверить онлайн</h3>
+          <p style="color:var(--muted);margin-top:0">Отчёты VirusTotal по контрольным суммам:</p>
+          <p><a href="https://www.virustotal.com/gui/file/64908D601C791F6472EC4B07AAC66A3E9E6DBBB921CB3B85406EEC91AE2852F0">Lunex_1.5.2_x64-setup.exe</a></p>
+          <p><a href="https://www.virustotal.com/gui/file/8B7043F57A66BB356F5536B6C05A425D0612FF9D9CB89E268FA690BD613C9A09">Lunex_1.5.2_x64_en-US.msi</a></p>
+          <h3>Исходный код</h3>
+          <p style="color:var(--muted);margin-top:0">Полный код на GitHub, лицензия GPL-3.0-or-later.</p>
+          <p><a class="btn" href="https://github.com/floug77/Lunex">Открыть репозиторий</a></p>
+        </div>
+      </div>
+    </section>
+
+    <section id="download" class="wrap">
+      <h2>Скачать Lunex 1.5.2</h2>
+      <p class="section-lead">Установщик создаёт ярлыки и настраивает автообновления. MSI подходит для ручной установки. Портативный режим: папка <code>LunexData</code> рядом с <code>lunex.exe</code>.</p>
+      <div class="downloads">
+        <a class="btn primary" href="https://github.com/floug77/lunex-releases/releases/download/v1.5.2/Lunex_1.5.2_x64-setup.exe">Lunex_1.5.2_x64-setup.exe</a>
+        <a class="btn" href="https://github.com/floug77/lunex-releases/releases/download/v1.5.2/Lunex_1.5.2_x64_en-US.msi">Lunex_1.5.2_x64_en-US.msi</a>
+        <a class="btn" href="https://github.com/floug77/lunex-releases/releases">Все релизы</a>
+      </div>
+      <div class="callout">
+        <span>💡</span>
+        <div>Если у вас уже установлена 1.5.2 с белым окном, автообновление не увидит ту же версию — установите файл вручную поверх текущей версии. Настройки, аккаунты и сборки сохранятся.</div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap">
+      <div>© 2026 Lunex · Не связан с Mojang Studios или Microsoft. Minecraft — торговая марка Mojang Studios.</div>
+      <div>
+        <a href="https://github.com/floug77/Lunex">Исходники</a> ·
+        <a href="https://github.com/floug77/Lunex/blob/main/LICENSE">GPL-3.0</a> ·
+        <a href="https://github.com/floug77/Lunex/blob/main/SECURITY.md">Безопасность</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

@@ -1,0 +1,275 @@
+<p align="center">
+  <img src="src-tauri/icons/128x128@2x.png" width="96" alt="Lunex logo">
+</p>
+
+<h1 align="center">Lunex</h1>
+
+<p align="center">
+  A Minecraft: Java Edition launcher with a Material 3 Expressive interface.
+</p>
+
+<p align="center">
+  <a href="#english"><img src="https://img.shields.io/badge/English-1f6feb?style=for-the-badge" alt="English"></a>
+  <a href="#russian"><img src="https://img.shields.io/badge/Русский-1f6feb?style=for-the-badge" alt="Русский"></a>
+</p>
+
+<p align="center">
+  <img src="https://img.shields.io/badge/version-1.5.2-2ea043?style=flat-square" alt="Version 1.5.2">
+  <img src="https://img.shields.io/badge/platform-Windows-0078D4?style=flat-square" alt="Windows">
+  <img src="https://img.shields.io/badge/Tauri-2-24C8DB?style=flat-square" alt="Tauri 2">
+  <img src="https://img.shields.io/badge/React-18-61DAFB?style=flat-square" alt="React 18">
+  <img src="https://img.shields.io/badge/license-GPL--3.0--or--later-2ea043?style=flat-square" alt="License">
+</p>
+
+---
+
+<a id="english"></a>
+
+## English
+
+### What is Lunex?
+
+Lunex is a desktop launcher for **Minecraft: Java Edition**. It combines a clean
+Material 3 Expressive interface with mod loader support, a built-in content
+catalog, multi-account management, world backups, automatic Java selection and
+signed launcher updates.
+
+### What's in 1.5.2
+
+- **Material 3 Expressive interface** with a light theme, a neutral gray-black
+  dark theme, seven accent colors and a custom color picker.
+- **Instances** for Fabric, Quilt, Forge and NeoForge with groups, custom icons,
+  copy, rename, export and per-instance RAM, JVM and game arguments.
+- **Modrinth and CurseForge catalog** with project pages, filters, dependencies,
+  modpacks, update checks and conflict warnings.
+- **Microsoft and offline accounts**, skin and cape management, skin presets and
+  a 3D preview.
+- **World backups** with restore, delete and automatic archive rotation.
+- **Java and memory tools**: automatic Adoptium JRE download, recommended RAM
+  calculation and JVM presets.
+- **Media player** powered by the Windows system media center (SMTC): track
+  info, playback controls, per-app volume and mute.
+- **Discord Rich Presence** with a built-in application ID. No setup is needed;
+  presence can be disabled in Settings.
+- **Diagnostics**: crash analysis, log upload to mclo.gs and one-click ZIP export.
+- **Signed auto-updates** with stable and beta channels.
+- **Tray support**: closing the window hides Lunex to the tray instead of
+  stopping it.
+- **Window fix**: closing the window with X keeps it hidden in the tray, leaves
+  no white window on screen and no longer reopens it, even after a WebView page
+  reload; the window always fits the monitor work area.
+- **Portable mode**: place a `LunexData` folder next to the executable to keep
+  all data local.
+
+### Install
+
+1. Open the [Releases](https://github.com/floug77/lunex-releases/releases) page.
+2. Download `Lunex_1.5.2_x64-setup.exe` or `Lunex_1.5.2_x64_en-US.msi`.
+3. Run the installer and start Lunex from the desktop shortcut or the Start menu.
+
+The portable `lunex.exe` is also available, but signed auto-updates are intended
+for installed builds.
+
+#### Verify the download
+
+SHA-256 checksums for 1.5.2:
+
+| File | SHA-256 |
+| --- | --- |
+| `Lunex_1.5.2_x64-setup.exe` | `64908D601C791F6472EC4B07AAC66A3E9E6DBBB921CB3B85406EEC91AE2852F0` |
+| `Lunex_1.5.2_x64_en-US.msi` | `8B7043F57A66BB356F5536B6C05A425D0612FF9D9CB89E268FA690BD613C9A09` |
+
+Check a downloaded file in PowerShell:
+
+```powershell
+Get-FileHash .\Lunex_1.5.2_x64-setup.exe -Algorithm SHA256
+```
+
+VirusTotal:
+[setup.exe](https://www.virustotal.com/gui/file/64908D601C791F6472EC4B07AAC66A3E9E6DBBB921CB3B85406EEC91AE2852F0)
+·
+[MSI](https://www.virustotal.com/gui/file/8B7043F57A66BB356F5536B6C05A425D0612FF9D9CB89E268FA690BD613C9A09)
+
+The installer is not Authenticode-signed yet, so Windows SmartScreen may show a
+warning. You can verify the hash, check VirusTotal, or
+[build Lunex from source](https://github.com/floug77/Lunex).
+
+### Auto-updates
+
+- Lunex checks for updates in the background after launch when
+  **Settings → Behavior → Automatically check for launcher updates** is enabled.
+- You can also check manually in the launcher update card at the bottom of
+  Settings.
+- **Stable** receives normal releases. **Beta** receives pre-release builds.
+- Every update is signed and verified before installation. If the signature does
+  not match, the update is rejected.
+
+### Build from source
+
+Requirements:
+
+- Node.js 20+
+- Rust stable
+- Tauri 2 prerequisites for Windows: WebView2 and the MSVC build tools
+
+```powershell
+npm install
+npm run tauri:dev
+npm run tauri:build
+```
+
+To produce signed updater artifacts, provide the private signing key and its
+password through environment variables:
+
+```powershell
+$env:TAURI_SIGNING_PRIVATE_KEY = "C:\path\to\lunex.key"
+$env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD = "your-password"
+npm run tauri:build
+```
+
+Never commit the private key or its password.
+
+### Source code and license
+
+- Source code: <https://github.com/floug77/Lunex>
+- License: GNU General Public License v3.0 or later. See [LICENSE](LICENSE).
+- Checksums and vulnerability reporting: [SECURITY.md](SECURITY.md).
+
+### Data locations
+
+- Settings and launcher database: `%APPDATA%\Lunex`
+- Game files, Java runtimes and caches: `%LOCALAPPDATA%\Lunex`
+- Portable mode: `LunexData` next to `lunex.exe`
+
+### Disclaimer
+
+Lunex is not affiliated with Mojang Studios or Microsoft. Minecraft is a
+trademark of Mojang Studios.
+
+---
+
+<a id="russian"></a>
+
+## Русский
+
+### Что такое Lunex?
+
+Lunex — это настольный лаунчер для **Minecraft: Java Edition**. Он объединяет
+чистый интерфейс в стиле Material 3 Expressive, поддержку модлоадеров,
+встроенный каталог контента, мультиаккаунт, резервные копии миров,
+автоматический подбор Java и подписанные обновления лаунчера.
+
+### Что есть в 1.5.2
+
+- **Интерфейс Material 3 Expressive**: светлая тема, нейтральная серо-чёрная
+  тёмная тема, семь акцентных цветов и выбор собственного цвета.
+- **Сборки** для Fabric, Quilt, Forge и NeoForge: группы, свои иконки,
+  копирование, переименование, экспорт, отдельные RAM, JVM-аргументы и
+  аргументы игры.
+- **Каталог Modrinth и CurseForge**: страницы проектов, фильтры, зависимости,
+  модпаки, проверка обновлений и предупреждения о конфликтах.
+- **Аккаунты Microsoft и оффлайн**, управление скинами и плащами, пресеты
+  скинов и 3D-предпросмотр.
+- **Резервные копии миров** с восстановлением, удалением и автоматической
+  ротацией архивов.
+- **Java и память**: автоматическая загрузка Adoptium JRE, расчёт
+  рекомендованной RAM и пресеты JVM.
+- **Медиаплеер** на базе системного медиацентра Windows (SMTC): информация о
+  треке, управление воспроизведением, громкость отдельного приложения и mute.
+- **Discord Rich Presence** со встроенным Application ID. Настраивать ничего
+  не нужно; статус можно отключить в настройках.
+- **Диагностика**: анализ падений, отправка логов на mclo.gs и экспорт ZIP
+  одним нажатием.
+- **Подписанные автообновления** со стабильным и бета-каналом.
+- **Работа в трее**: закрытие окна скрывает Lunex в трей, а не завершает его.
+- **Исправление окна**: закрытие крестиком скрывает окно в трей, не оставляет
+  белого окна на экране и больше не открывает его повторно даже после
+  перезагрузки страницы WebView; само окно всегда помещается в рабочую область
+  экрана.
+- **Портативный режим**: папка `LunexData` рядом с exe хранит все данные локально.
+
+### Установка
+
+1. Откройте страницу [Releases](https://github.com/floug77/lunex-releases/releases).
+2. Скачайте `Lunex_1.5.2_x64-setup.exe` или `Lunex_1.5.2_x64_en-US.msi`.
+3. Запустите установщик и откройте Lunex с ярлыка на рабочем столе или из меню
+   «Пуск».
+
+Портативный `lunex.exe` тоже доступен, но подписанные автообновления
+рассчитаны на установленную версию.
+
+#### Проверка загрузки
+
+SHA-256 для 1.5.2:
+
+| Файл | SHA-256 |
+| --- | --- |
+| `Lunex_1.5.2_x64-setup.exe` | `64908D601C791F6472EC4B07AAC66A3E9E6DBBB921CB3B85406EEC91AE2852F0` |
+| `Lunex_1.5.2_x64_en-US.msi` | `8B7043F57A66BB356F5536B6C05A425D0612FF9D9CB89E268FA690BD613C9A09` |
+
+Проверка файла в PowerShell:
+
+```powershell
+Get-FileHash .\Lunex_1.5.2_x64-setup.exe -Algorithm SHA256
+```
+
+VirusTotal:
+[setup.exe](https://www.virustotal.com/gui/file/64908D601C791F6472EC4B07AAC66A3E9E6DBBB921CB3B85406EEC91AE2852F0)
+·
+[MSI](https://www.virustotal.com/gui/file/8B7043F57A66BB356F5536B6C05A425D0612FF9D9CB89E268FA690BD613C9A09)
+
+У установщика пока нет подписи Authenticode, поэтому Windows SmartScreen может
+показать предупреждение. Проверьте хеш, отчёт VirusTotal или
+[соберите Lunex из исходников](https://github.com/floug77/Lunex).
+
+### Автообновления
+
+- Lunex проверяет обновления в фоне после запуска, если включена настройка
+  **Настройки → Поведение → Автоматически проверять обновления лаунчера**.
+- Проверить вручную можно в карточке обновления лаунчера внизу настроек.
+- **Стабильный** канал получает обычные релизы. **Бета** — предварительные
+  сборки.
+- Каждое обновление подписано и проверяется перед установкой. Если подпись не
+  совпадает, обновление отклоняется.
+
+### Сборка из исходников
+
+Требования:
+
+- Node.js 20+
+- Rust stable
+- Компоненты Tauri 2 для Windows: WebView2 и MSVC build tools
+
+```powershell
+npm install
+npm run tauri:dev
+npm run tauri:build
+```
+
+Для подписанных updater-артефактов укажите приватный ключ и пароль через
+переменные окружения:
+
+```powershell
+$env:TAURI_SIGNING_PRIVATE_KEY = "C:\path\to\lunex.key"
+$env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD = "your-password"
+npm run tauri:build
+```
+
+Никогда не коммитьте приватный ключ и его пароль.
+
+### Исходники и лицензия
+
+- Исходный код: <https://github.com/floug77/Lunex>
+- Лицензия: GNU General Public License v3.0 or later. См. [LICENSE](LICENSE).
+- Контрольные суммы и сообщения об уязвимостях: [SECURITY.md](SECURITY.md).
+
+### Где хранятся данные
+
+- Настройки и база лаунчера: `%APPDATA%\Lunex`
+- Файлы игры, Java и кэш: `%LOCALAPPDATA%\Lunex`
+- Портативный режим: `LunexData` рядом с `lunex.exe`
+
+### Отказ от ответственности
+
+Lunex не связан с Mojang Studios или Microsoft. Minecraft — торговая марка
+Mojang Studios.
