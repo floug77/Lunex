@@ -382,6 +382,13 @@ export function SkinEditor({ account, open, onOpenChange }: Props) {
           <DialogDescription>{account?.username}</DialogDescription>
         </DialogHeader>
 
+        {account && !isMicrosoft ? (
+          <div className="flex items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-700 dark:text-amber-300">
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+            <span>{t("accounts.offlineSkinGlobalNotice")}</span>
+          </div>
+        ) : null}
+
         {!account ? (
           <p className="rounded-lg border border-border/70 bg-muted/40 p-3 text-sm text-muted-foreground">
             {t("accounts.offlineSkinHint")}

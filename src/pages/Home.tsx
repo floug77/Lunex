@@ -37,7 +37,7 @@ import type { Instance } from "@/types";
 
 const RECENT_CARD = {
   card: "bg-secondary-container text-secondary-on-container",
-  icon: "bg-[hsl(38_62%_34%)] text-white",
+  icon: "bg-primary text-primary-foreground",
 };
 
 export default function Home() {
@@ -158,7 +158,7 @@ export default function Home() {
                 <Button
                   size="lg"
                   className="h-14 rounded-full px-7 text-base"
-                  variant="outline"
+                  variant="destructive"
                   onClick={() => void stop()}
                 >
                   <Square className="h-5 w-5 fill-current" />
@@ -180,7 +180,9 @@ export default function Home() {
                     <DropdownMenuTrigger asChild>
                       <Button
                         size="lg"
+                        variant="default"
                         className="h-14 rounded-l-none border-l border-primary-foreground/25 pl-3 pr-4"
+                        disabled={!activeAccount || running || launching}
                         aria-label={t("home.selectInstance")}
                       >
                         <ChevronDown className="h-5 w-5" />

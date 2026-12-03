@@ -196,6 +196,10 @@ async fn launch_internal(
     let game_dir = instance.game_dir(&paths);
     instances::ensure_layout(&paths, &instance.id)?;
 
+    if let Err(error) = crate::minecraft::options::prepare_options(&game_dir, &settings.language) {
+        tracing::warn!("Не удалось подготовить options.txt: {}", error.log_line());
+    }
+
     let account_id = settings.active_account.clone().ok_or_else(|| {
         AppError::new(
             "no_account",
@@ -218,6 +222,17 @@ async fn launch_internal(
         xuid,
         client_id,
     };
+
+    if is_offline && !instance.loader.is_vanilla() {
+        let skin_file = paths.root.join("skins").join(format!("{account_id}.png"));
+        if let Err(error) = crate::commands::auth::sync_offline_skin_for_instance(
+            &skin_file,
+            &game_dir,
+            &session.account.username,
+        ) {
+            tracing::warn!("Не удалось обновить локальный скин: {}", error.log_line());
+        }
+    }
 
     if instance.settings.auto_backup_saves {
         let backup_instance = instance.clone();

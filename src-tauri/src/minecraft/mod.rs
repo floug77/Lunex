@@ -8,3 +8,4 @@ pub mod manifest;
 pub mod natives;
 pub mod nbt;
 pub mod optimize;
+pub mod options;

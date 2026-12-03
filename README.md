@@ -14,7 +14,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-1.5.2-2ea043?style=flat-square" alt="Version 1.5.2">
+  <img src="https://img.shields.io/badge/version-1.5.3-2ea043?style=flat-square" alt="Version 1.5.3">
   <img src="https://img.shields.io/badge/platform-Windows-0078D4?style=flat-square" alt="Windows">
   <img src="https://img.shields.io/badge/Tauri-2-24C8DB?style=flat-square" alt="Tauri 2">
   <img src="https://img.shields.io/badge/React-18-61DAFB?style=flat-square" alt="React 18">
@@ -34,8 +34,17 @@ Material 3 Expressive interface with mod loader support, a built-in content
 catalog, multi-account management, world backups, automatic Java selection and
 signed launcher updates.
 
-### What's in 1.5.2
+### What's in 1.5.3
 
+- **UI fixes**: the stop button is red instead of blending with Play, the
+  split-button arrow matches the Play button and disables together with it, and
+  instance icons use the selected accent color.
+- **First launch**: the narrator is off, the accessibility onboarding screen is
+  skipped, and the game language follows the launcher (`ru_ru` / `en_us`).
+- **Skins**: offline skins are re-applied to modded instances before every
+  launch, and the skin editor explains that offline skins are local-only: other
+  players and vanilla clients only see skins from a Microsoft account.
+- **Website removed**: Lunex no longer has a GitHub Pages site.
 - **Material 3 Expressive interface** with a light theme, a neutral gray-black
   dark theme, seven accent colors and a custom color picker.
 - **Instances** for Fabric, Quilt, Forge and NeoForge with groups, custom icons,
@@ -64,7 +73,7 @@ signed launcher updates.
 ### Install
 
 1. Open the [Releases](https://github.com/floug77/Lunex/releases) page.
-2. Download `Lunex_1.5.2_x64-setup.exe` or `Lunex_1.5.2_x64_en-US.msi`.
+2. Download `Lunex_1.5.3_x64-setup.exe` or `Lunex_1.5.3_x64_en-US.msi`.
 3. Run the installer and start Lunex from the desktop shortcut or the Start menu.
 
 The portable `lunex.exe` is also available, but signed auto-updates are intended
@@ -72,27 +81,27 @@ for installed builds.
 
 #### Verify the download
 
-SHA-256 checksums for 1.5.2:
+SHA-256 checksums for 1.5.3:
 
 | File | SHA-256 |
 | --- | --- |
-| `Lunex_1.5.2_x64-setup.exe` | `C10659B082FB179BC73648FEF76AB10B1066FC84EFC55DECEC80583C943943B1` |
-| `Lunex_1.5.2_x64_en-US.msi` | `AB64C89F6E497BD365F34EEBE5706585515F11C1E18682E9B73B72913302E021` |
-| `lunex.exe` (portable) | `7CAC26FF880D8C7BBBD1804423E1225DFF53E24477747A36C8A178FCE7590D04` |
+| `Lunex_1.5.3_x64-setup.exe` | `178310873E440AC46ABE02C51B5CCF3F116C3340F8C0D18199C49AFD6C6BB879` |
+| `Lunex_1.5.3_x64_en-US.msi` | `AA0E0E9DBC9C9861131A1F469D9D9A3D5EFFDF1CBB401168D799E2313152A8B9` |
+| `lunex.exe` (portable) | `3514FD2ECEC064D369924586AD400D205AECA886A7BE4B76B5980A61A99E973E` |
 
 Check a downloaded file in PowerShell:
 
 ```powershell
-Get-FileHash .\Lunex_1.5.2_x64-setup.exe -Algorithm SHA256
+Get-FileHash .\Lunex_1.5.3_x64-setup.exe -Algorithm SHA256
 ```
 
 VirusTotal:
-[setup.exe](https://www.virustotal.com/gui/file/C10659B082FB179BC73648FEF76AB10B1066FC84EFC55DECEC80583C943943B1)
+[setup.exe](https://www.virustotal.com/gui/file/178310873E440AC46ABE02C51B5CCF3F116C3340F8C0D18199C49AFD6C6BB879)
 ·
-[MSI](https://www.virustotal.com/gui/file/AB64C89F6E497BD365F34EEBE5706585515F11C1E18682E9B73B72913302E021)
+[MSI](https://www.virustotal.com/gui/file/AA0E0E9DBC9C9861131A1F469D9D9A3D5EFFDF1CBB401168D799E2313152A8B9)
 
 Jotti (13 engines, no detections):
-[Lunex_1.5.2_x64-setup.exe](https://virusscan.jotti.org/en-US/filescanjob/qu6x0h63ok)
+[Lunex_1.5.3_x64-setup.exe](https://virusscan.jotti.org/en-US/filescanjob/pa5bfqzoa0)
 
 The installer is not Authenticode-signed yet, so Windows SmartScreen may show a
 warning. You can verify the hash, check VirusTotal, or
@@ -163,8 +172,18 @@ Lunex — это настольный лаунчер для **Minecraft: Java Ed
 встроенный каталог контента, мультиаккаунт, резервные копии миров,
 автоматический подбор Java и подписанные обновления лаунчера.
 
-### Что есть в 1.5.2
+### Что есть в 1.5.3
 
+- **Исправления интерфейса**: кнопка «Остановить» стала красной и больше не
+  сливается с «Играть», стрелка выпадающего списка совпадает по цвету с
+  «Играть» и блокируется вместе с ней, а иконка сборки использует выбранный
+  акцентный цвет.
+- **Первый запуск**: нарратор выключен, экран выбора нарратора не показывается,
+  а язык игры берётся из языка лаунчера (`ru_ru` / `en_us`).
+- **Скины**: локальный скин офлайн-аккаунта заново применяется к модифицированным
+  сборкам перед каждым запуском, а редактор скина честно объясняет: другие
+  игроки и ванильный клиент видят только скин аккаунта Microsoft.
+- **Сайт удалён**: у Lunex больше нет сайта на GitHub Pages.
 - **Интерфейс Material 3 Expressive**: светлая тема, нейтральная серо-чёрная
   тёмная тема, семь акцентных цветов и выбор собственного цвета.
 - **Сборки** для Fabric, Quilt, Forge и NeoForge: группы, свои иконки,
@@ -195,7 +214,7 @@ Lunex — это настольный лаунчер для **Minecraft: Java Ed
 ### Установка
 
 1. Откройте страницу [Releases](https://github.com/floug77/Lunex/releases).
-2. Скачайте `Lunex_1.5.2_x64-setup.exe` или `Lunex_1.5.2_x64_en-US.msi`.
+2. Скачайте `Lunex_1.5.3_x64-setup.exe` или `Lunex_1.5.3_x64_en-US.msi`.
 3. Запустите установщик и откройте Lunex с ярлыка на рабочем столе или из меню
    «Пуск».
 
@@ -204,27 +223,27 @@ Lunex — это настольный лаунчер для **Minecraft: Java Ed
 
 #### Проверка загрузки
 
-SHA-256 для 1.5.2:
+SHA-256 для 1.5.3:
 
 | Файл | SHA-256 |
 | --- | --- |
-| `Lunex_1.5.2_x64-setup.exe` | `C10659B082FB179BC73648FEF76AB10B1066FC84EFC55DECEC80583C943943B1` |
-| `Lunex_1.5.2_x64_en-US.msi` | `AB64C89F6E497BD365F34EEBE5706585515F11C1E18682E9B73B72913302E021` |
-| `lunex.exe` (portable) | `7CAC26FF880D8C7BBBD1804423E1225DFF53E24477747A36C8A178FCE7590D04` |
+| `Lunex_1.5.3_x64-setup.exe` | `178310873E440AC46ABE02C51B5CCF3F116C3340F8C0D18199C49AFD6C6BB879` |
+| `Lunex_1.5.3_x64_en-US.msi` | `AA0E0E9DBC9C9861131A1F469D9D9A3D5EFFDF1CBB401168D799E2313152A8B9` |
+| `lunex.exe` (portable) | `3514FD2ECEC064D369924586AD400D205AECA886A7BE4B76B5980A61A99E973E` |
 
 Проверка файла в PowerShell:
 
 ```powershell
-Get-FileHash .\Lunex_1.5.2_x64-setup.exe -Algorithm SHA256
+Get-FileHash .\Lunex_1.5.3_x64-setup.exe -Algorithm SHA256
 ```
 
 VirusTotal:
-[setup.exe](https://www.virustotal.com/gui/file/C10659B082FB179BC73648FEF76AB10B1066FC84EFC55DECEC80583C943943B1)
+[setup.exe](https://www.virustotal.com/gui/file/178310873E440AC46ABE02C51B5CCF3F116C3340F8C0D18199C49AFD6C6BB879)
 ·
-[MSI](https://www.virustotal.com/gui/file/AB64C89F6E497BD365F34EEBE5706585515F11C1E18682E9B73B72913302E021)
+[MSI](https://www.virustotal.com/gui/file/AA0E0E9DBC9C9861131A1F469D9D9A3D5EFFDF1CBB401168D799E2313152A8B9)
 
 Jotti (13 движков, обнаружений нет):
-[Lunex_1.5.2_x64-setup.exe](https://virusscan.jotti.org/en-US/filescanjob/qu6x0h63ok)
+[Lunex_1.5.3_x64-setup.exe](https://virusscan.jotti.org/en-US/filescanjob/pa5bfqzoa0)
 
 У установщика пока нет подписи Authenticode, поэтому Windows SmartScreen может
 показать предупреждение. Проверьте хеш, отчёт VirusTotal или

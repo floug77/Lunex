@@ -325,6 +325,25 @@ async fn apply_skin_bytes(
     Ok(data)
 }
 
+/// Re-applies the locally stored offline skin to an instance right before
+/// launch, so skins still work for instances created after the skin was set.
+pub(crate) fn sync_offline_skin_for_instance(
+    skin_file: &std::path::Path,
+    game_dir: &std::path::Path,
+    username: &str,
+) -> Result<()> {
+    let bytes = match std::fs::read(skin_file) {
+        Ok(bytes) => bytes,
+        Err(_) => return Ok(()),
+    };
+    let dir = game_dir.join("CustomSkinLoader").join("LocalSkin").join("skins");
+    std::fs::create_dir_all(&dir)
+        .map_err(|e| AppError::io("Не удалось создать папку локального скина", e))?;
+    std::fs::write(dir.join(format!("{username}.png")), &bytes)
+        .map_err(|e| AppError::io("Не удалось записать локальный скин", e))?;
+    prioritize_local_skin(game_dir)
+}
+
 fn prioritize_local_skin(game_dir: &std::path::Path) -> Result<()> {
     let dir = game_dir.join("CustomSkinLoader");
     let path = dir.join("CustomSkinLoader.json");
