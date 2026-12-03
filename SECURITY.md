@@ -6,9 +6,9 @@ Current release: **1.5.2** (Windows x64).
 
 | File | SHA-256 |
 | --- | --- |
-| `Lunex_1.5.2_x64-setup.exe` | `64908D601C791F6472EC4B07AAC66A3E9E6DBBB921CB3B85406EEC91AE2852F0` |
-| `Lunex_1.5.2_x64_en-US.msi` | `8B7043F57A66BB356F5536B6C05A425D0612FF9D9CB89E268FA690BD613C9A09` |
-| `lunex.exe` (portable) | `DC431C0A34533A85D2D1B7C7AEA294AED61D0D629CF43E24448633ED128376FF` |
+| `Lunex_1.5.2_x64-setup.exe` | `C10659B082FB179BC73648FEF76AB10B1066FC84EFC55DECEC80583C943943B1` |
+| `Lunex_1.5.2_x64_en-US.msi` | `AB64C89F6E497BD365F34EEBE5706585515F11C1E18682E9B73B72913302E021` |
+| `lunex.exe` (portable) | `7CAC26FF880D8C7BBBD1804423E1225DFF53E24477747A36C8A178FCE7590D04` |
 
 PowerShell:
 
@@ -18,13 +18,13 @@ Get-FileHash .\Lunex_1.5.2_x64-setup.exe -Algorithm SHA256
 
 VirusTotal:
 
-- [Lunex_1.5.2_x64-setup.exe](https://www.virustotal.com/gui/file/64908D601C791F6472EC4B07AAC66A3E9E6DBBB921CB3B85406EEC91AE2852F0)
-- [Lunex_1.5.2_x64_en-US.msi](https://www.virustotal.com/gui/file/8B7043F57A66BB356F5536B6C05A425D0612FF9D9CB89E268FA690BD613C9A09)
-- [lunex.exe (portable)](https://www.virustotal.com/gui/file/DC431C0A34533A85D2D1B7C7AEA294AED61D0D629CF43E24448633ED128376FF)
+- [Lunex_1.5.2_x64-setup.exe](https://www.virustotal.com/gui/file/C10659B082FB179BC73648FEF76AB10B1066FC84EFC55DECEC80583C943943B1)
+- [Lunex_1.5.2_x64_en-US.msi](https://www.virustotal.com/gui/file/AB64C89F6E497BD365F34EEBE5706585515F11C1E18682E9B73B72913302E021)
+- [lunex.exe (portable)](https://www.virustotal.com/gui/file/7CAC26FF880D8C7BBBD1804423E1225DFF53E24477747A36C8A178FCE7590D04)
 
 Jotti (13 engines, no detections):
 
-- [Lunex_1.5.2_x64-setup.exe](https://virusscan.jotti.org/en-US/filescanjob/qltmesjqwq)
+- [Lunex_1.5.2_x64-setup.exe](https://virusscan.jotti.org/en-US/filescanjob/qu6x0h63ok)
 
 VirusTotal pages become available after a file has been uploaded there. The
 Jotti scan was run against the published 1.5.2 installer and is available now.
@@ -59,9 +59,9 @@ Do not open a public issue for security problems.
 
 | Файл | SHA-256 |
 | --- | --- |
-| `Lunex_1.5.2_x64-setup.exe` | `64908D601C791F6472EC4B07AAC66A3E9E6DBBB921CB3B85406EEC91AE2852F0` |
-| `Lunex_1.5.2_x64_en-US.msi` | `8B7043F57A66BB356F5536B6C05A425D0612FF9D9CB89E268FA690BD613C9A09` |
-| `lunex.exe` (portable) | `DC431C0A34533A85D2D1B7C7AEA294AED61D0D629CF43E24448633ED128376FF` |
+| `Lunex_1.5.2_x64-setup.exe` | `C10659B082FB179BC73648FEF76AB10B1066FC84EFC55DECEC80583C943943B1` |
+| `Lunex_1.5.2_x64_en-US.msi` | `AB64C89F6E497BD365F34EEBE5706585515F11C1E18682E9B73B72913302E021` |
+| `lunex.exe` (portable) | `7CAC26FF880D8C7BBBD1804423E1225DFF53E24477747A36C8A178FCE7590D04` |
 
 PowerShell:
 
@@ -71,13 +71,13 @@ Get-FileHash .\Lunex_1.5.2_x64-setup.exe -Algorithm SHA256
 
 VirusTotal:
 
-- [Lunex_1.5.2_x64-setup.exe](https://www.virustotal.com/gui/file/64908D601C791F6472EC4B07AAC66A3E9E6DBBB921CB3B85406EEC91AE2852F0)
-- [Lunex_1.5.2_x64_en-US.msi](https://www.virustotal.com/gui/file/8B7043F57A66BB356F5536B6C05A425D0612FF9D9CB89E268FA690BD613C9A09)
-- [lunex.exe (portable)](https://www.virustotal.com/gui/file/DC431C0A34533A85D2D1B7C7AEA294AED61D0D629CF43E24448633ED128376FF)
+- [Lunex_1.5.2_x64-setup.exe](https://www.virustotal.com/gui/file/C10659B082FB179BC73648FEF76AB10B1066FC84EFC55DECEC80583C943943B1)
+- [Lunex_1.5.2_x64_en-US.msi](https://www.virustotal.com/gui/file/AB64C89F6E497BD365F34EEBE5706585515F11C1E18682E9B73B72913302E021)
+- [lunex.exe (portable)](https://www.virustotal.com/gui/file/7CAC26FF880D8C7BBBD1804423E1225DFF53E24477747A36C8A178FCE7590D04)
 
 Jotti (13 движков, обнаружений нет):
 
-- [Lunex_1.5.2_x64-setup.exe](https://virusscan.jotti.org/en-US/filescanjob/qltmesjqwq)
+- [Lunex_1.5.2_x64-setup.exe](https://virusscan.jotti.org/en-US/filescanjob/qu6x0h63ok)
 
 Страницы VirusTotal становятся доступны после загрузки файла на VirusTotal.
 Сканирование Jotti выполнено для опубликованного установщика 1.5.2 и доступно

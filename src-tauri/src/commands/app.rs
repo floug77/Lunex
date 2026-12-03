@@ -304,7 +304,7 @@ pub struct UpdateInfo {
     pub error: Option<String>,
 }
 
-const UPDATE_REPO: &str = "floug77/lunex-releases";
+const UPDATE_REPO: &str = "floug77/Lunex";
 
 fn update_endpoint(channel: &str) -> String {
     if channel == "beta" {

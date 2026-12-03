@@ -76,9 +76,9 @@ SHA-256 checksums for 1.5.2:
 
 | File | SHA-256 |
 | --- | --- |
-| `Lunex_1.5.2_x64-setup.exe` | `64908D601C791F6472EC4B07AAC66A3E9E6DBBB921CB3B85406EEC91AE2852F0` |
-| `Lunex_1.5.2_x64_en-US.msi` | `8B7043F57A66BB356F5536B6C05A425D0612FF9D9CB89E268FA690BD613C9A09` |
-| `lunex.exe` (portable) | `DC431C0A34533A85D2D1B7C7AEA294AED61D0D629CF43E24448633ED128376FF` |
+| `Lunex_1.5.2_x64-setup.exe` | `C10659B082FB179BC73648FEF76AB10B1066FC84EFC55DECEC80583C943943B1` |
+| `Lunex_1.5.2_x64_en-US.msi` | `AB64C89F6E497BD365F34EEBE5706585515F11C1E18682E9B73B72913302E021` |
+| `lunex.exe` (portable) | `7CAC26FF880D8C7BBBD1804423E1225DFF53E24477747A36C8A178FCE7590D04` |
 
 Check a downloaded file in PowerShell:
 
@@ -87,12 +87,12 @@ Get-FileHash .\Lunex_1.5.2_x64-setup.exe -Algorithm SHA256
 ```
 
 VirusTotal:
-[setup.exe](https://www.virustotal.com/gui/file/64908D601C791F6472EC4B07AAC66A3E9E6DBBB921CB3B85406EEC91AE2852F0)
+[setup.exe](https://www.virustotal.com/gui/file/C10659B082FB179BC73648FEF76AB10B1066FC84EFC55DECEC80583C943943B1)
 ·
-[MSI](https://www.virustotal.com/gui/file/8B7043F57A66BB356F5536B6C05A425D0612FF9D9CB89E268FA690BD613C9A09)
+[MSI](https://www.virustotal.com/gui/file/AB64C89F6E497BD365F34EEBE5706585515F11C1E18682E9B73B72913302E021)
 
 Jotti (13 engines, no detections):
-[Lunex_1.5.2_x64-setup.exe](https://virusscan.jotti.org/en-US/filescanjob/qltmesjqwq)
+[Lunex_1.5.2_x64-setup.exe](https://virusscan.jotti.org/en-US/filescanjob/qu6x0h63ok)
 
 The installer is not Authenticode-signed yet, so Windows SmartScreen may show a
 warning. You can verify the hash, check VirusTotal, or
@@ -208,9 +208,9 @@ SHA-256 для 1.5.2:
 
 | Файл | SHA-256 |
 | --- | --- |
-| `Lunex_1.5.2_x64-setup.exe` | `64908D601C791F6472EC4B07AAC66A3E9E6DBBB921CB3B85406EEC91AE2852F0` |
-| `Lunex_1.5.2_x64_en-US.msi` | `8B7043F57A66BB356F5536B6C05A425D0612FF9D9CB89E268FA690BD613C9A09` |
-| `lunex.exe` (portable) | `DC431C0A34533A85D2D1B7C7AEA294AED61D0D629CF43E24448633ED128376FF` |
+| `Lunex_1.5.2_x64-setup.exe` | `C10659B082FB179BC73648FEF76AB10B1066FC84EFC55DECEC80583C943943B1` |
+| `Lunex_1.5.2_x64_en-US.msi` | `AB64C89F6E497BD365F34EEBE5706585515F11C1E18682E9B73B72913302E021` |
+| `lunex.exe` (portable) | `7CAC26FF880D8C7BBBD1804423E1225DFF53E24477747A36C8A178FCE7590D04` |
 
 Проверка файла в PowerShell:
 
@@ -219,12 +219,12 @@ Get-FileHash .\Lunex_1.5.2_x64-setup.exe -Algorithm SHA256
 ```
 
 VirusTotal:
-[setup.exe](https://www.virustotal.com/gui/file/64908D601C791F6472EC4B07AAC66A3E9E6DBBB921CB3B85406EEC91AE2852F0)
+[setup.exe](https://www.virustotal.com/gui/file/C10659B082FB179BC73648FEF76AB10B1066FC84EFC55DECEC80583C943943B1)
 ·
-[MSI](https://www.virustotal.com/gui/file/8B7043F57A66BB356F5536B6C05A425D0612FF9D9CB89E268FA690BD613C9A09)
+[MSI](https://www.virustotal.com/gui/file/AB64C89F6E497BD365F34EEBE5706585515F11C1E18682E9B73B72913302E021)
 
 Jotti (13 движков, обнаружений нет):
-[Lunex_1.5.2_x64-setup.exe](https://virusscan.jotti.org/en-US/filescanjob/qltmesjqwq)
+[Lunex_1.5.2_x64-setup.exe](https://virusscan.jotti.org/en-US/filescanjob/qu6x0h63ok)
 
 У установщика пока нет подписи Authenticode, поэтому Windows SmartScreen может
 показать предупреждение. Проверьте хеш, отчёт VirusTotal или
