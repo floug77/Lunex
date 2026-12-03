@@ -1,0 +1,37 @@
+name: vt-scan
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Download installer
+        run: |
+          curl -L --fail --retry 3 -o setup.exe "https://github.com/floug77/lunex-releases/releases/download/v1.5.2/Lunex_1.5.2_x64-setup.exe"
+          sha256sum setup.exe
+      - name: Upload to VirusTotal
+        run: |
+          code=$(curl -sS -o response.json -w '%{http_code}' \
+            -X POST "https://www.virustotal.com/ui/files" \
+            -H "x-tool: vt-ui-main" \
+            -H "accept: application/json" \
+            -F "file=@setup.exe")
+          echo "HTTP $code"
+          head -c 3000 response.json || true
+          echo
+          id=$(jq -r '.data.id // empty' response.json)
+          echo "analysis=$id"
+          if [ -n "$id" ]; then
+            for i in $(seq 1 24); do
+              sleep 10
+              status=$(curl -sS "https://www.virustotal.com/ui/analyses/$id" | jq -r '.data.attributes.status // "unknown"')
+              echo "status=$status"
+              if [ "$status" = "completed" ]; then break; fi
+            done
+          fi
