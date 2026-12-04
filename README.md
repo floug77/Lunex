@@ -19,6 +19,10 @@
   <img src="https://img.shields.io/badge/Tauri-2-24C8DB?style=flat-square" alt="Tauri 2">
   <img src="https://img.shields.io/badge/React-18-61DAFB?style=flat-square" alt="React 18">
   <img src="https://img.shields.io/badge/license-GPL--3.0--or--later-2ea043?style=flat-square" alt="License">
+  <br><br>
+  <a href="https://t.me/lunexlauncher" target="_blank" rel="noopener noreferrer">
+    <img src="https://img.shields.io/badge/TELEGRAM-JOIN%20OUR%20CHANNEL-26A5E4?style=for-the-badge&logo=telegram&logoColor=white" alt="Join our Telegram channel">
+  </a>
 </p>
 
 ---
