@@ -84,7 +84,27 @@ pub fn remove_account(state: &AppState, account_id: &str) -> Result<()> {
     if let Err(error) = storage::delete_tokens(account_id) {
         tracing::warn!("Не удалось удалить токены аккаунта: {}", error.log_line());
     }
-    let connection = state.db.lock();
-    db::remove_account(&connection, account_id)?;
+    let removed = {
+        let connection = state.db.lock();
+        let account = db::get_account(&connection, account_id)?;
+        db::remove_account(&connection, account_id)?;
+        account
+    };
+    if let Some(account) = removed.filter(|account| account.kind == "offline") {
+        let settings = state.settings();
+        if let Some(url) = crate::skins_service::service_url(&settings) {
+            let paths = state.paths();
+            let client = state.client();
+            tauri::async_runtime::spawn(async move {
+                if let Err(error) = crate::skins_service::unpublish_offline(
+                    &client, &paths, &url, &account.username,
+                )
+                .await
+                {
+                    tracing::warn!("Скин не убран из Lunex Skins: {}", error.log_line());
+                }
+            });
+        }
+    }
     Ok(())
 }

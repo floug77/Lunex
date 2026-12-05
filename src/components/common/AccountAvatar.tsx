@@ -9,11 +9,15 @@ export function accountSkinUrl(account: AccountRecord): string | null {
   return `https://crafatar.com/avatars/${account.uuid}?overlay&size=96`;
 }
 
+export function offlineSkinFileName(account: AccountRecord): string {
+  return `${account.id.replace(/:/g, "_")}.png`;
+}
+
 export function offlineSkinPath(account: AccountRecord): string | null {
   const dataDir =
     useAppStore.getState().settings?.dataDir ?? useAppStore.getState().system?.dataDir;
   if (!dataDir) return null;
-  return `${dataDir.replace(/[\\/]+$/, "")}/skins/${account.id}.png`;
+  return `${dataDir.replace(/[\\/]+$/, "")}/skins/${offlineSkinFileName(account)}`;
 }
 
 function useFaceStyle(skinFace: string | null): CSSProperties | null {
@@ -52,7 +56,7 @@ export function AccountAvatar({ account, className, fallbackClassName }: Account
   const dataDir = useAppStore((state) => state.settings?.dataDir ?? state.system?.dataDir);
   const skinPath =
     account && dataDir
-      ? `${dataDir.replace(/[\\/]+$/, "")}/skins/${account.id}.png`
+      ? `${dataDir.replace(/[\\/]+$/, "")}/skins/${offlineSkinFileName(account)}`
       : null;
   const skinFace = useImageSrc(skinPath);
   const faceStyle = useFaceStyle(skinFace);

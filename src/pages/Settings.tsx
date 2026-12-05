@@ -548,6 +548,12 @@ export default function SettingsPage() {
             checked={form.autoUpdateLauncher}
             onChange={(checked) => void commit({ autoUpdateLauncher: checked })}
           />
+          <ToggleRow
+            label={t("settings.lunexSkins")}
+            description={t("settings.lunexSkinsHint")}
+            checked={form.lunexSkins}
+            onChange={(checked) => void commit({ lunexSkins: checked })}
+          />
           <div className="space-y-2">
             <Label>{t("settings.updateChannel")}</Label>
             <Segmented
@@ -959,7 +965,7 @@ export default function SettingsPage() {
           <CardTitle>{t("settings.about")}</CardTitle>
         </CardHeader>
         <CardContent className="grid gap-3 sm:grid-cols-2">
-          <Info label={t("settings.version")} value={`v${system?.version ?? "1.5.3"}`} />
+          <Info label={t("settings.version")} value={`v${system?.version ?? "1.5.4"}`} />
           <Info label={t("settings.os")} value={system?.os ?? "—"} />
           <Info label={t("settings.arch")} value={system?.arch ?? "—"} />
           <Info

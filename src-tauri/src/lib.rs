@@ -11,6 +11,7 @@ pub mod logs;
 pub mod media;
 pub mod minecraft;
 pub mod process;
+pub mod skins_service;
 pub mod state;
 
 use state::AppState;

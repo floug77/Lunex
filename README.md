@@ -14,7 +14,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-1.5.3-2ea043?style=flat-square" alt="Version 1.5.3">
+  <img src="https://img.shields.io/badge/version-1.5.4-2ea043?style=flat-square" alt="Version 1.5.4">
   <img src="https://img.shields.io/badge/platform-Windows-0078D4?style=flat-square" alt="Windows">
   <img src="https://img.shields.io/badge/Tauri-2-24C8DB?style=flat-square" alt="Tauri 2">
   <img src="https://img.shields.io/badge/React-18-61DAFB?style=flat-square" alt="React 18">
@@ -38,17 +38,32 @@ Material 3 Expressive interface with mod loader support, a built-in content
 catalog, multi-account management, world backups, automatic Java selection and
 signed launcher updates.
 
-### What's in 1.5.3
+### What's in 1.5.4
 
+- **Offline skins visible to other Lunex players**: the launcher publishes an
+  offline skin to Lunex Skins and adds [authlib-injector](https://github.com/yushijinhun/authlib-injector)
+  to the JVM for offline accounts, so other Lunex players see the skin on any
+  server, including vanilla instances. The agent is downloaded once and verified
+  by SHA-256.
+- **CustomSkinLoader**: modded instances still get a `Lunex` `CustomSkinAPI`
+  source, so skins work even when the Java agent cannot be injected.
+- **Microsoft skins keep working**: profiles that were not published in Lunex
+  Skins are resolved to the normal Mojang-signed texture, so mixed servers show
+  Microsoft-account skins too.
+- **Settings toggle**: **Show my skin to other Lunex players** publishes or
+  removes all offline skins at once. Removing an offline account also removes its
+  published skin.
+- **Honest limitation**: players without Lunex and clean vanilla clients still
+  see the default skin. Only a Microsoft account makes a skin globally visible.
+- **Safer skin storage**: offline skins moved from NTFS alternate data streams to
+  regular files (`skins/offline_<uuid>.png`); old files are migrated on first use.
+- **Skin upload checks**: the service validates the PNG signature, every chunk
+  CRC, dimensions and size, and strips ancillary metadata chunks.
 - **UI fixes**: the stop button is red instead of blending with Play, the
   split-button arrow matches the Play button and disables together with it, and
   instance icons use the selected accent color.
 - **First launch**: the narrator is off, the accessibility onboarding screen is
   skipped, and the game language follows the launcher (`ru_ru` / `en_us`).
-- **Skins**: offline skins are re-applied to modded instances before every
-  launch, and the skin editor explains that offline skins are local-only: other
-  players and vanilla clients only see skins from a Microsoft account.
-- **Website removed**: Lunex no longer has a GitHub Pages site.
 - **Material 3 Expressive interface** with a light theme, a neutral gray-black
   dark theme, seven accent colors and a custom color picker.
 - **Instances** for Fabric, Quilt, Forge and NeoForge with groups, custom icons,
@@ -77,7 +92,7 @@ signed launcher updates.
 ### Install
 
 1. Open the [Releases](https://github.com/floug77/Lunex/releases) page.
-2. Download `Lunex_1.5.3_x64-setup.exe` or `Lunex_1.5.3_x64_en-US.msi`.
+2. Download `Lunex_1.5.4_x64-setup.exe` or `Lunex_1.5.4_x64_en-US.msi`.
 3. Run the installer and start Lunex from the desktop shortcut or the Start menu.
 
 The portable `lunex.exe` is also available, but signed auto-updates are intended
@@ -85,27 +100,27 @@ for installed builds.
 
 #### Verify the download
 
-SHA-256 checksums for 1.5.3:
+SHA-256 checksums for 1.5.4:
 
 | File | SHA-256 |
 | --- | --- |
-| `Lunex_1.5.3_x64-setup.exe` | `178310873E440AC46ABE02C51B5CCF3F116C3340F8C0D18199C49AFD6C6BB879` |
-| `Lunex_1.5.3_x64_en-US.msi` | `AA0E0E9DBC9C9861131A1F469D9D9A3D5EFFDF1CBB401168D799E2313152A8B9` |
-| `lunex.exe` (portable) | `3514FD2ECEC064D369924586AD400D205AECA886A7BE4B76B5980A61A99E973E` |
+| `Lunex_1.5.4_x64-setup.exe` | `47DECAD6C961AD0335197C6E57A317C6E8FC8EA48603462A1D74D6B3370096DE` |
+| `Lunex_1.5.4_x64_en-US.msi` | `DE5A2839169D90F5C4E37D6A7105202E8B6EC47A857460AEAEA44D9C2D54A124` |
+| `lunex.exe` (portable) | `E12CFA609FAF28940E876B9C2D8BA8122F9E83D32B53A02C15CE0E6C6016B66B` |
 
 Check a downloaded file in PowerShell:
 
 ```powershell
-Get-FileHash .\Lunex_1.5.3_x64-setup.exe -Algorithm SHA256
+Get-FileHash .\Lunex_1.5.4_x64-setup.exe -Algorithm SHA256
 ```
 
 VirusTotal:
-[setup.exe](https://www.virustotal.com/gui/file/178310873E440AC46ABE02C51B5CCF3F116C3340F8C0D18199C49AFD6C6BB879)
+[setup.exe](https://www.virustotal.com/gui/file/47DECAD6C961AD0335197C6E57A317C6E8FC8EA48603462A1D74D6B3370096DE)
 ·
-[MSI](https://www.virustotal.com/gui/file/AA0E0E9DBC9C9861131A1F469D9D9A3D5EFFDF1CBB401168D799E2313152A8B9)
+[MSI](https://www.virustotal.com/gui/file/DE5A2839169D90F5C4E37D6A7105202E8B6EC47A857460AEAEA44D9C2D54A124)
 
 Jotti (13 engines, no detections):
-[Lunex_1.5.3_x64-setup.exe](https://virusscan.jotti.org/en-US/filescanjob/pa5bfqzoa0)
+[Lunex_1.5.4_x64-setup.exe](https://virusscan.jotti.org/en-US/filescanjob/vrgxg4nokv)
 
 The installer is not Authenticode-signed yet, so Windows SmartScreen may show a
 warning. You can verify the hash, check VirusTotal, or
@@ -152,10 +167,26 @@ Never commit the private key or its password.
 - License: GNU General Public License v3.0 or later. See [LICENSE](LICENSE).
 - Checksums and vulnerability reporting: [SECURITY.md](SECURITY.md).
 
+### Lunex Skins and third-party data
+
+- The skin service source is in [`server/skins`](server/skins) and runs on
+  Cloudflare Workers. It stores the nickname, offline UUID, skin hash and a
+  SHA-256 of the publication token.
+- [PlayerDB](https://playerdb.co) is used only server-side to resolve
+  Microsoft-account profiles for mixed servers. Launcher account data is never
+  sent to it.
+- [authlib-injector](https://github.com/yushijinhun/authlib-injector) is
+  downloaded from its official GitHub release, verified by SHA-256 and loaded as
+  a Java agent. It is not modified.
+- Skin publication can be disabled in Settings; turning the toggle off or
+  deleting an offline account removes its published skin.
+
 ### Data locations
 
 - Settings and launcher database: `%APPDATA%\Lunex`
 - Game files, Java runtimes and caches: `%LOCALAPPDATA%\Lunex`
+- Local skins, publication tokens and the skin agent:
+  `%LOCALAPPDATA%\Lunex\skins` and `%LOCALAPPDATA%\Lunex\runtime`
 - Portable mode: `LunexData` next to `lunex.exe`
 
 ### Disclaimer
@@ -176,18 +207,35 @@ Lunex — это настольный лаунчер для **Minecraft: Java Ed
 встроенный каталог контента, мультиаккаунт, резервные копии миров,
 автоматический подбор Java и подписанные обновления лаунчера.
 
-### Что есть в 1.5.3
+### Что есть в 1.5.4
 
+- **Офлайн-скины видны другим игрокам Lunex**: лаунчер публикует офлайн-скин в
+  Lunex Skins и добавляет [authlib-injector](https://github.com/yushijinhun/authlib-injector)
+  в JVM для офлайн-аккаунтов, поэтому другие игроки Lunex видят скин на любом
+  сервере, включая ванильные сборки. Агент скачивается один раз и проверяется по
+  SHA-256.
+- **CustomSkinLoader**: модифицированные сборки по-прежнему получают источник
+  `Lunex` (`CustomSkinAPI`), так что скин работает, даже если Java-агент не
+  удалось подключить.
+- **Скины Microsoft не ломаются**: профили, которых нет в Lunex Skins,
+  разрешаются в обычную текстуру, подписанную Mojang, поэтому на смешанных
+  серверах видны и скины аккаунтов Microsoft.
+- **Переключатель в настройках**: **Показывать мой скин другим игрокам Lunex**
+  публикует или снимает все офлайн-скины сразу. Удаление офлайн-аккаунта также
+  убирает его скин из сервиса.
+- **Честное ограничение**: игроки без Lunex и чистый ванильный клиент видят
+  стандартный скин. Глобально скин виден всем только у аккаунта Microsoft.
+- **Безопасное хранение скинов**: офлайн-скины перенесены из альтернативных
+  потоков NTFS в обычные файлы (`skins/offline_<uuid>.png`); старые файлы
+  мигрируют при первом обращении.
+- **Проверка загрузки скина**: сервис проверяет сигнатуру PNG, CRC каждого
+  чанка, размеры и вес, а служебные чанки метаданных удаляет.
 - **Исправления интерфейса**: кнопка «Остановить» стала красной и больше не
   сливается с «Играть», стрелка выпадающего списка совпадает по цвету с
   «Играть» и блокируется вместе с ней, а иконка сборки использует выбранный
   акцентный цвет.
 - **Первый запуск**: нарратор выключен, экран выбора нарратора не показывается,
   а язык игры берётся из языка лаунчера (`ru_ru` / `en_us`).
-- **Скины**: локальный скин офлайн-аккаунта заново применяется к модифицированным
-  сборкам перед каждым запуском, а редактор скина честно объясняет: другие
-  игроки и ванильный клиент видят только скин аккаунта Microsoft.
-- **Сайт удалён**: у Lunex больше нет сайта на GitHub Pages.
 - **Интерфейс Material 3 Expressive**: светлая тема, нейтральная серо-чёрная
   тёмная тема, семь акцентных цветов и выбор собственного цвета.
 - **Сборки** для Fabric, Quilt, Forge и NeoForge: группы, свои иконки,
@@ -218,7 +266,7 @@ Lunex — это настольный лаунчер для **Minecraft: Java Ed
 ### Установка
 
 1. Откройте страницу [Releases](https://github.com/floug77/Lunex/releases).
-2. Скачайте `Lunex_1.5.3_x64-setup.exe` или `Lunex_1.5.3_x64_en-US.msi`.
+2. Скачайте `Lunex_1.5.4_x64-setup.exe` или `Lunex_1.5.4_x64_en-US.msi`.
 3. Запустите установщик и откройте Lunex с ярлыка на рабочем столе или из меню
    «Пуск».
 
@@ -227,27 +275,27 @@ Lunex — это настольный лаунчер для **Minecraft: Java Ed
 
 #### Проверка загрузки
 
-SHA-256 для 1.5.3:
+SHA-256 для 1.5.4:
 
 | Файл | SHA-256 |
 | --- | --- |
-| `Lunex_1.5.3_x64-setup.exe` | `178310873E440AC46ABE02C51B5CCF3F116C3340F8C0D18199C49AFD6C6BB879` |
-| `Lunex_1.5.3_x64_en-US.msi` | `AA0E0E9DBC9C9861131A1F469D9D9A3D5EFFDF1CBB401168D799E2313152A8B9` |
-| `lunex.exe` (portable) | `3514FD2ECEC064D369924586AD400D205AECA886A7BE4B76B5980A61A99E973E` |
+| `Lunex_1.5.4_x64-setup.exe` | `47DECAD6C961AD0335197C6E57A317C6E8FC8EA48603462A1D74D6B3370096DE` |
+| `Lunex_1.5.4_x64_en-US.msi` | `DE5A2839169D90F5C4E37D6A7105202E8B6EC47A857460AEAEA44D9C2D54A124` |
+| `lunex.exe` (portable) | `E12CFA609FAF28940E876B9C2D8BA8122F9E83D32B53A02C15CE0E6C6016B66B` |
 
 Проверка файла в PowerShell:
 
 ```powershell
-Get-FileHash .\Lunex_1.5.3_x64-setup.exe -Algorithm SHA256
+Get-FileHash .\Lunex_1.5.4_x64-setup.exe -Algorithm SHA256
 ```
 
 VirusTotal:
-[setup.exe](https://www.virustotal.com/gui/file/178310873E440AC46ABE02C51B5CCF3F116C3340F8C0D18199C49AFD6C6BB879)
+[setup.exe](https://www.virustotal.com/gui/file/47DECAD6C961AD0335197C6E57A317C6E8FC8EA48603462A1D74D6B3370096DE)
 ·
-[MSI](https://www.virustotal.com/gui/file/AA0E0E9DBC9C9861131A1F469D9D9A3D5EFFDF1CBB401168D799E2313152A8B9)
+[MSI](https://www.virustotal.com/gui/file/DE5A2839169D90F5C4E37D6A7105202E8B6EC47A857460AEAEA44D9C2D54A124)
 
 Jotti (13 движков, обнаружений нет):
-[Lunex_1.5.3_x64-setup.exe](https://virusscan.jotti.org/en-US/filescanjob/pa5bfqzoa0)
+[Lunex_1.5.4_x64-setup.exe](https://virusscan.jotti.org/en-US/filescanjob/vrgxg4nokv)
 
 У установщика пока нет подписи Authenticode, поэтому Windows SmartScreen может
 показать предупреждение. Проверьте хеш, отчёт VirusTotal или
@@ -294,10 +342,26 @@ npm run tauri:build
 - Лицензия: GNU General Public License v3.0 or later. См. [LICENSE](LICENSE).
 - Контрольные суммы и сообщения об уязвимостях: [SECURITY.md](SECURITY.md).
 
+### Lunex Skins и сторонние данные
+
+- Исходники сервиса скинов лежат в [`server/skins`](server/skins), он работает
+  на Cloudflare Workers. Сервис хранит ник, офлайн-UUID, хеш скина и SHA-256
+  токена публикации.
+- [PlayerDB](https://playerdb.co) используется только на сервере, чтобы
+  разрешать профили аккаунтов Microsoft для смешанных серверов. Данные
+  аккаунтов лаунчера туда не отправляются.
+- [authlib-injector](https://github.com/yushijinhun/authlib-injector)
+  скачивается из официального GitHub-релиза, проверяется по SHA-256 и
+  подключается как Java-агент. Он не изменяется.
+- Публикацию скинов можно отключить в настройках; выключение переключателя или
+  удаление офлайн-аккаунта убирает опубликованный скин.
+
 ### Где хранятся данные
 
 - Настройки и база лаунчера: `%APPDATA%\Lunex`
 - Файлы игры, Java и кэш: `%LOCALAPPDATA%\Lunex`
+- Локальные скины, токены публикации и агент скинов:
+  `%LOCALAPPDATA%\Lunex\skins` и `%LOCALAPPDATA%\Lunex\runtime`
 - Портативный режим: `LunexData` рядом с `lunex.exe`
 
 ### Отказ от ответственности

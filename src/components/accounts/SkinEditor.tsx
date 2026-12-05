@@ -36,6 +36,7 @@ import { api, isTauri } from "@/lib/api";
 import { errorText, toastError } from "@/lib/errors";
 import { clearImageCache } from "@/lib/useImage";
 import { offlineSkinPath } from "@/components/common/AccountAvatar";
+import { useAppStore } from "@/stores/app";
 import { cn } from "@/lib/utils";
 import type { AccountRecord, SkinLookup } from "@/types";
 
@@ -113,6 +114,7 @@ function toastApplied(
 
 export function SkinEditor({ account, open, onOpenChange }: Props) {
   const { t } = useTranslation();
+  const lunexSkins = useAppStore((state) => state.settings?.lunexSkins ?? true);
   const queryClient = useQueryClient();
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [previewModel, setPreviewModel] = useState("classic");
@@ -383,9 +385,29 @@ export function SkinEditor({ account, open, onOpenChange }: Props) {
         </DialogHeader>
 
         {account && !isMicrosoft ? (
-          <div className="flex items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-700 dark:text-amber-300">
-            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-            <span>{t("accounts.offlineSkinGlobalNotice")}</span>
+          <div className="space-y-2">
+            <div className="flex items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-700 dark:text-amber-300">
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+              <span>
+                {t(
+                  lunexSkins
+                    ? "accounts.offlineSkinGlobalNotice"
+                    : "accounts.offlineSkinDisabled",
+                )}
+              </span>
+            </div>
+            {lunexSkins && data?.lunexPublished ? (
+              <div className="flex items-start gap-2 rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-3 text-xs text-emerald-700 dark:text-emerald-300">
+                <Check className="mt-0.5 h-4 w-4 shrink-0" />
+                <span>{t("accounts.lunexSkinPublished")}</span>
+              </div>
+            ) : null}
+            {lunexSkins && data?.lunexMessage ? (
+              <div className="flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-xs text-destructive">
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                <span>{data.lunexMessage}</span>
+              </div>
+            ) : null}
           </div>
         ) : null}
 

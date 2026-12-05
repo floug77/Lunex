@@ -71,10 +71,60 @@ pub fn get_settings(state: State<'_, AppState>) -> Result<Settings> {
 
 #[tauri::command]
 pub fn save_settings(app: AppHandle, state: State<'_, AppState>, settings: Settings) -> Result<Settings> {
+    let previous = state.settings();
     state.apply_settings(settings.clone())?;
     crate::media::set_enabled(settings.music_integration);
+    if previous.lunex_skins != settings.lunex_skins {
+        sync_lunex_skins(&state, settings.lunex_skins);
+    }
     let _ = app.emit("settings:changed", &settings);
     Ok(state.settings())
+}
+
+/// Publishes or removes all offline skins in the background when the user
+/// toggles Lunex Skins sharing. Errors are logged and never block settings.
+fn sync_lunex_skins(state: &AppState, enabled: bool) {
+    let settings = state.settings();
+    let Some(url) = crate::skins_service::service_url(&settings) else {
+        return;
+    };
+    let paths = state.paths();
+    let client = state.client();
+    let accounts = {
+        let connection = state.db.lock();
+        crate::state::db::list_accounts(&connection)
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|account| account.kind == "offline")
+            .collect::<Vec<_>>()
+    };
+    if accounts.is_empty() {
+        return;
+    }
+    tauri::async_runtime::spawn(async move {
+        for account in accounts {
+            let result = if enabled {
+                let skin_file = crate::commands::auth::local_skin_file(&paths, &account.id);
+                crate::skins_service::ensure_published(
+                    &client,
+                    &paths,
+                    &url,
+                    &account.username,
+                    &account.uuid,
+                    &account.skin_model,
+                    &skin_file,
+                )
+                .await
+                .map(|_| ())
+            } else {
+                crate::skins_service::unpublish_offline(&client, &paths, &url, &account.username)
+                    .await
+            };
+            if let Err(error) = result {
+                tracing::warn!("Lunex Skins: {}", error.log_line());
+            }
+        }
+    });
 }
 
 #[tauri::command]

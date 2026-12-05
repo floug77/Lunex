@@ -223,14 +223,62 @@ async fn launch_internal(
         client_id,
     };
 
-    if is_offline && !instance.loader.is_vanilla() {
-        let skin_file = paths.root.join("skins").join(format!("{account_id}.png"));
-        if let Err(error) = crate::commands::auth::sync_offline_skin_for_instance(
-            &skin_file,
-            &game_dir,
-            &session.account.username,
-        ) {
-            tracing::warn!("Не удалось обновить локальный скин: {}", error.log_line());
+    let mut lunex_service: Option<String> = None;
+    let mut lunex_available = false;
+    let mut skin_agent: Option<crate::minecraft::launch::SkinAgent> = None;
+
+    if is_offline && settings.lunex_skins {
+        if let Some(url) = crate::skins_service::service_url(&settings) {
+            lunex_service = Some(url.clone());
+            if crate::skins_service::is_reachable(&state.client(), &url).await {
+                lunex_available = true;
+                match crate::skins_service::ensure_agent(&state.client(), &paths).await {
+                    Ok(jar) => {
+                        skin_agent = Some(crate::minecraft::launch::SkinAgent { jar, api: url });
+                    }
+                    Err(error) => {
+                        tracing::warn!("authlib-injector: {}", error.log_line());
+                    }
+                }
+            } else {
+                tracing::warn!("Lunex Skins недоступен: {url}");
+            }
+        }
+    }
+
+    if is_offline {
+        let skin_file = crate::commands::auth::local_skin_file(&paths, &account_id);
+        let active_lunex = if lunex_available {
+            lunex_service.as_deref()
+        } else {
+            None
+        };
+        if !instance.loader.is_vanilla() {
+            if let Err(error) = crate::commands::auth::sync_offline_skin_for_instance(
+                &skin_file,
+                &game_dir,
+                &session.account.username,
+                active_lunex,
+            ) {
+                tracing::warn!("Не удалось обновить локальный скин: {}", error.log_line());
+            }
+        }
+        if lunex_available {
+            if let Some(url) = &lunex_service {
+                if let Err(error) = crate::skins_service::ensure_published(
+                    &state.client(),
+                    &paths,
+                    url,
+                    &session.account.username,
+                    &session.account.uuid,
+                    &session.account.skin_model,
+                    &skin_file,
+                )
+                .await
+                {
+                    tracing::warn!("Публикация скина: {}", error.log_line());
+                }
+            }
         }
     }
 
@@ -354,6 +402,7 @@ async fn launch_internal(
         quick_join,
         auth,
         logging_file,
+        skin_agent,
     };
 
     let pid = launch_game(app.clone(), state, &paths, &resolved, request).await?;

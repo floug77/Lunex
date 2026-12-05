@@ -10,6 +10,7 @@ release/
 .env.*
 *.key
 *.pem
+!server/skins/public-key.pem
 *.p12
 *.pfx
 LunexData/

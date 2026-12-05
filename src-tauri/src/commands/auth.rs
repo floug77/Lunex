@@ -59,8 +59,18 @@ fn emit_error(app: &AppHandle, error: &AppError) {
 
 #[tauri::command]
 pub fn list_accounts(state: State<'_, AppState>) -> Result<Vec<AccountRecord>> {
-    let connection = state.db.lock();
-    db::list_accounts(&connection)
+    let accounts = {
+        let connection = state.db.lock();
+        db::list_accounts(&connection)?
+    };
+    let paths = state.paths();
+    for account in &accounts {
+        if account.kind == "offline" {
+            // Migrates legacy NTFS alternate-data-stream skins to regular files.
+            let _ = local_skin_file(&paths, &account.id);
+        }
+    }
+    Ok(accounts)
 }
 
 #[tauri::command]
@@ -193,6 +203,9 @@ pub struct SkinData {
     pub active_cape: Option<String>,
     #[serde(default)]
     pub applied: Vec<SkinApplyResult>,
+    #[serde(default)]
+    pub lunex_published: bool,
+    pub lunex_message: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -213,12 +226,17 @@ pub async fn get_skin_data(state: State<'_, AppState>, account_id: String) -> Re
 async fn get_skin_data_inner(state: &AppState, account_id: &str) -> Result<SkinData> {
     let session = auth::ensure_session(state, account_id).await?;
     if session.account.kind == "offline" {
-        let skin_file = state
-            .paths()
-            .root
-            .join("skins")
-            .join(format!("{}.png", session.account.id));
-        let skin_url = std::fs::read(&skin_file).ok().map(|bytes| {
+        let paths = state.paths();
+        let skin_file = local_skin_file(&paths, &session.account.id);
+        let bytes = std::fs::read(&skin_file).ok();
+        let lunex_published = state.settings().lunex_skins
+            && bytes
+                .as_ref()
+                .map(|value| {
+                    crate::skins_service::is_published(&paths, &session.account.username, value)
+                })
+                .unwrap_or(false);
+        let skin_url = bytes.map(|bytes| {
             format!(
                 "data:image/png;base64,{}",
                 base64::engine::general_purpose::STANDARD.encode(&bytes)
@@ -230,6 +248,8 @@ async fn get_skin_data_inner(state: &AppState, account_id: &str) -> Result<SkinD
             capes: Vec::new(),
             active_cape: None,
             applied: Vec::new(),
+            lunex_published,
+            lunex_message: None,
         });
     }
     let profile = microsoft::fetch_profile(&state.client(), &session.access_token).await?;
@@ -253,6 +273,8 @@ async fn get_skin_data_inner(state: &AppState, account_id: &str) -> Result<SkinD
         capes: profile.capes,
         active_cape,
         applied: Vec::new(),
+        lunex_published: false,
+        lunex_message: None,
     })
 }
 
@@ -299,15 +321,53 @@ async fn apply_skin_bytes(
     let session = auth::ensure_session(state, account_id).await?;
     let variant = if variant == "slim" { "slim" } else { "classic" };
     let mut applied: Vec<SkinApplyResult> = Vec::new();
+    let mut lunex_published = false;
+    let mut lunex_message: Option<String> = None;
 
-    let skins_dir = state.paths().root.join("skins");
+    let paths = state.paths();
+    let skins_dir = paths.root.join("skins");
     std::fs::create_dir_all(&skins_dir)
         .map_err(|e| AppError::io("Не удалось создать папку скинов", e))?;
-    std::fs::write(skins_dir.join(format!("{account_id}.png")), &bytes)
+    let skin_file = local_skin_file(&paths, account_id);
+    std::fs::write(&skin_file, &bytes)
         .map_err(|e| AppError::io("Не удалось сохранить скин", e))?;
 
     if session.account.kind == "offline" {
-        applied = write_offline_skin(app, state, &session.account.username, &bytes).await?;
+        let settings = state.settings();
+        let lunex_url = if settings.lunex_skins {
+            crate::skins_service::service_url(&settings)
+        } else {
+            None
+        };
+        if let Some(url) = &lunex_url {
+            match crate::skins_service::publish_offline(
+                &state.client(),
+                &paths,
+                url,
+                &session.account.username,
+                &session.account.uuid,
+                variant,
+                &bytes,
+            )
+            .await
+            {
+                Ok(()) => lunex_published = true,
+                Err(error) => {
+                    tracing::warn!("Публикация скина в Lunex Skins: {}", error.log_line());
+                    lunex_message = Some(error.message);
+                }
+            }
+        }
+        applied = write_offline_skin(
+            app,
+            state,
+            &session.account.username,
+            &bytes,
+            lunex_url.as_deref(),
+            lunex_published,
+            lunex_message.as_deref(),
+        )
+        .await?;
     } else {
         microsoft::upload_skin_bytes(&state.client(), &session.access_token, bytes, variant).await?;
         tokio::time::sleep(std::time::Duration::from_millis(700)).await;
@@ -322,7 +382,38 @@ async fn apply_skin_bytes(
     }
     let mut data = get_skin_data_inner(state.inner(), account_id).await?;
     data.applied = applied;
+    data.lunex_published = lunex_published;
+    data.lunex_message = lunex_message;
     Ok(data)
+}
+
+/// Path to the locally stored skin for an account.
+///
+/// Older versions stored offline skins in an NTFS alternate data stream
+/// (`offline:<uuid>.png`). Those paths are not portable, so 1.5.4 migrates
+/// them to a regular file (`offline_<uuid>.png`) on first access.
+pub(crate) fn local_skin_file(
+    paths: &crate::state::paths::Paths,
+    account_id: &str,
+) -> std::path::PathBuf {
+    let dir = paths.root.join("skins");
+    let safe = account_id.replace(':', "_");
+    let path = dir.join(format!("{safe}.png"));
+    if path.is_file() {
+        return path;
+    }
+    let legacy = dir.join(format!("{account_id}.png"));
+    if legacy != path {
+        if let Ok(bytes) = std::fs::read(&legacy) {
+            let _ = std::fs::create_dir_all(&dir);
+            if std::fs::write(&path, &bytes).is_ok() {
+                let _ = std::fs::remove_file(&legacy);
+                tracing::info!("Скин аккаунта перенесён в {}", path.display());
+                return path;
+            }
+        }
+    }
+    path
 }
 
 /// Re-applies the locally stored offline skin to an instance right before
@@ -331,6 +422,7 @@ pub(crate) fn sync_offline_skin_for_instance(
     skin_file: &std::path::Path,
     game_dir: &std::path::Path,
     username: &str,
+    lunex_url: Option<&str>,
 ) -> Result<()> {
     let bytes = match std::fs::read(skin_file) {
         Ok(bytes) => bytes,
@@ -341,10 +433,10 @@ pub(crate) fn sync_offline_skin_for_instance(
         .map_err(|e| AppError::io("Не удалось создать папку локального скина", e))?;
     std::fs::write(dir.join(format!("{username}.png")), &bytes)
         .map_err(|e| AppError::io("Не удалось записать локальный скин", e))?;
-    prioritize_local_skin(game_dir)
+    prioritize_local_skin(game_dir, lunex_url)
 }
 
-fn prioritize_local_skin(game_dir: &std::path::Path) -> Result<()> {
+fn prioritize_local_skin(game_dir: &std::path::Path, lunex_url: Option<&str>) -> Result<()> {
     let dir = game_dir.join("CustomSkinLoader");
     let path = dir.join("CustomSkinLoader.json");
     std::fs::create_dir_all(&dir)
@@ -387,8 +479,21 @@ fn prioritize_local_skin(game_dir: &std::path::Path) -> Result<()> {
     let Some(list) = root.get_mut("loadlist").and_then(|value| value.as_array_mut()) else {
         return Ok(());
     };
-    list.retain(|entry| entry.get("name").and_then(|name| name.as_str()) != Some("LocalSkin"));
+    list.retain(|entry| {
+        let name = entry.get("name").and_then(|name| name.as_str());
+        name != Some("LocalSkin") && name != Some("Lunex")
+    });
     list.insert(0, local);
+    if let Some(url) = lunex_url {
+        list.insert(
+            1,
+            serde_json::json!({
+                "name": "Lunex",
+                "type": "CustomSkinAPI",
+                "root": format!("{}/skins/", url.trim_end_matches('/'))
+            }),
+        );
+    }
 
     let json = serde_json::to_string_pretty(&root)?;
     std::fs::write(&path, json)
@@ -401,6 +506,9 @@ async fn write_offline_skin(
     state: &State<'_, AppState>,
     username: &str,
     bytes: &[u8],
+    lunex_url: Option<&str>,
+    lunex_published: bool,
+    lunex_message: Option<&str>,
 ) -> Result<Vec<SkinApplyResult>> {
     let paths = state.paths();
     let instances = crate::instances::list_instances(&paths)?;
@@ -422,9 +530,19 @@ async fn write_offline_skin(
             results.push(SkinApplyResult {
                 instance_id: instance.id.clone(),
                 instance_name: instance.name.clone(),
-                ok: false,
+                ok: lunex_published,
                 csl_installed: false,
-                message: Some("нужен Fabric, Quilt, Forge или NeoForge".into()),
+                message: if lunex_published {
+                    None
+                } else {
+                    Some(lunex_message.map(str::to_string).unwrap_or_else(|| {
+                        if lunex_url.is_some() {
+                            "нужен Fabric, Quilt, Forge или NeoForge".into()
+                        } else {
+                            "публикация в Lunex Skins отключена в настройках".into()
+                        }
+                    }))
+                },
             });
             continue;
         }
@@ -432,15 +550,13 @@ async fn write_offline_skin(
         let mods_dir = crate::instances::mods_dir(instance, &paths);
         let has_csl = std::fs::read_dir(&mods_dir)
             .map(|entries| {
-                entries
-                    .filter_map(std::result::Result::ok)
-                    .any(|entry| {
-                        entry
-                            .file_name()
-                            .to_string_lossy()
-                            .to_lowercase()
-                            .contains("customskinloader")
-                    })
+                entries.filter_map(std::result::Result::ok).any(|entry| {
+                    entry
+                        .file_name()
+                        .to_string_lossy()
+                        .to_lowercase()
+                        .contains("customskinloader")
+                })
             })
             .unwrap_or(false);
         let mut csl_installed = false;
@@ -506,15 +622,11 @@ async fn write_offline_skin(
             .join("CustomSkinLoader")
             .join("LocalSkin")
             .join("skins");
-        let write_result = std::fs::create_dir_all(&local_skin_dir).and_then(|()| {
-            std::fs::write(
-                local_skin_dir.join(format!("{username}.png")),
-                bytes,
-            )
-        });
+        let write_result = std::fs::create_dir_all(&local_skin_dir)
+            .and_then(|()| std::fs::write(local_skin_dir.join(format!("{username}.png")), bytes));
         match write_result {
             Ok(()) => {
-                if let Err(error) = prioritize_local_skin(&instance.game_dir(&paths)) {
+                if let Err(error) = prioritize_local_skin(&instance.game_dir(&paths), lunex_url) {
                     tracing::warn!(
                         "Не удалось обновить конфиг CustomSkinLoader для «{}»: {}",
                         instance.name,

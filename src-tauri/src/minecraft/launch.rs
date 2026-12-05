@@ -27,6 +27,12 @@ pub struct LaunchAuth {
 }
 
 #[derive(Debug, Clone)]
+pub struct SkinAgent {
+    pub jar: PathBuf,
+    pub api: String,
+}
+
+#[derive(Debug, Clone)]
 pub struct LaunchRequest {
     pub instance_id: String,
     pub instance_name: String,
@@ -45,6 +51,7 @@ pub struct LaunchRequest {
     pub quick_join: Option<(String, u16)>,
     pub auth: LaunchAuth,
     pub logging_file: Option<PathBuf>,
+    pub skin_agent: Option<SkinAgent>,
 }
 
 #[derive(Default)]
@@ -217,6 +224,11 @@ pub async fn launch_game(
         for (offset, arg) in preset_args.into_iter().enumerate() {
             jvm_args.insert(insert_at + offset, arg);
         }
+    }
+
+    if let Some(agent) = &request.skin_agent {
+        jvm_args.push(format!("-javaagent:{}={}", agent.jar.display(), agent.api));
+        jvm_args.push("-Dauthlibinjector.noShowServerName".into());
     }
 
     if cfg!(target_os = "macos") {

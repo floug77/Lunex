@@ -39,6 +39,8 @@ pub struct Settings {
     pub show_old_versions: bool,
     pub onboarded: bool,
     pub active_account: Option<String>,
+    pub lunex_skins: bool,
+    pub skin_service_url: String,
 }
 
 impl Default for Settings {
@@ -81,6 +83,8 @@ impl Default for Settings {
             show_old_versions: false,
             onboarded: false,
             active_account: None,
+            lunex_skins: true,
+            skin_service_url: String::new(),
         }
     }
 }
@@ -170,6 +174,20 @@ impl Settings {
         if !["stable", "beta"].contains(&self.update_channel.as_str()) {
             self.update_channel = "stable".into();
         }
+        let service = self
+            .skin_service_url
+            .trim()
+            .trim_end_matches('/')
+            .to_string();
+        self.skin_service_url = if service.is_empty()
+            || service.starts_with("https://")
+            || service.starts_with("http://localhost")
+            || service.starts_with("http://127.0.0.1")
+        {
+            service
+        } else {
+            String::new()
+        };
     }
 
     pub fn resolve_data_dir(&self) -> Result<PathBuf> {

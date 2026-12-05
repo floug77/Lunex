@@ -1,6 +1,6 @@
 [package]
 name = "lunex"
-version = "1.5.3"
+version = "1.5.4"
 description = "Lunex — a clean Minecraft: Java Edition launcher"
 authors = ["Lunex"]
 edition = "2021"

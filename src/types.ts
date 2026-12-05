@@ -33,6 +33,8 @@ export interface Settings {
   showOldVersions: boolean;
   onboarded: boolean;
   activeAccount: string | null;
+  lunexSkins: boolean;
+  skinServiceUrl: string;
 }
 
 export interface AccountRecord {
@@ -402,8 +404,9 @@ export interface SkinData {
   skinModel: string;
   capes: Cape[];
   activeCape: string | null;
-
   applied: SkinApplyResult[];
+  lunexPublished: boolean;
+  lunexMessage: string | null;
 }
 
 export interface SkinApplyResult {
