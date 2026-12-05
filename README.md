@@ -42,9 +42,9 @@ signed launcher updates.
 
 - **Offline skins visible to other Lunex players**: the launcher publishes an
   offline skin to Lunex Skins and adds [authlib-injector](https://github.com/yushijinhun/authlib-injector)
-  to the JVM for offline accounts, so other Lunex players see the skin on any
-  server, including vanilla instances. The agent is downloaded once and verified
-  by SHA-256.
+  to the JVM for offline accounts, so other Lunex players on offline accounts see
+  the skin on any server that accepts offline accounts, including vanilla
+  instances. The agent is downloaded once and verified by SHA-256.
 - **CustomSkinLoader**: modded instances still get a `Lunex` `CustomSkinAPI`
   source, so skins work even when the Java agent cannot be injected.
 - **Microsoft skins keep working**: profiles that were not published in Lunex
@@ -53,8 +53,9 @@ signed launcher updates.
 - **Settings toggle**: **Show my skin to other Lunex players** publishes or
   removes all offline skins at once. Removing an offline account also removes its
   published skin.
-- **Honest limitation**: players without Lunex and clean vanilla clients still
-  see the default skin. Only a Microsoft account makes a skin globally visible.
+- **Honest limitation**: players without Lunex, clients without the agent and
+  Microsoft-account players still see the default or Mojang skin. Only a
+  Microsoft account makes a skin globally visible.
 - **Safer skin storage**: offline skins moved from NTFS alternate data streams to
   regular files (`skins/offline_<uuid>.png`); old files are migrated on first use.
 - **Skin upload checks**: the service validates the PNG signature, every chunk
@@ -104,9 +105,9 @@ SHA-256 checksums for 1.5.4:
 
 | File | SHA-256 |
 | --- | --- |
-| `Lunex_1.5.4_x64-setup.exe` | `47DECAD6C961AD0335197C6E57A317C6E8FC8EA48603462A1D74D6B3370096DE` |
-| `Lunex_1.5.4_x64_en-US.msi` | `DE5A2839169D90F5C4E37D6A7105202E8B6EC47A857460AEAEA44D9C2D54A124` |
-| `lunex.exe` (portable) | `E12CFA609FAF28940E876B9C2D8BA8122F9E83D32B53A02C15CE0E6C6016B66B` |
+| `Lunex_1.5.4_x64-setup.exe` | `E591B168E037321EF0716CE861C79F63353B5388780A3405639BD57C6BB2F60C` |
+| `Lunex_1.5.4_x64_en-US.msi` | `C592461D7CF9289BA9925C0B339E7DB43EC0D137899584D326C2DA00FA1EB79D` |
+| `lunex.exe` (portable) | `AF61A44DD3C2E0C1B8A3399B917E521FA00E0ED54F45953821B4AE54F42F8DE6` |
 
 Check a downloaded file in PowerShell:
 
@@ -115,12 +116,12 @@ Get-FileHash .\Lunex_1.5.4_x64-setup.exe -Algorithm SHA256
 ```
 
 VirusTotal:
-[setup.exe](https://www.virustotal.com/gui/file/47DECAD6C961AD0335197C6E57A317C6E8FC8EA48603462A1D74D6B3370096DE)
+[setup.exe](https://www.virustotal.com/gui/file/E591B168E037321EF0716CE861C79F63353B5388780A3405639BD57C6BB2F60C)
 ·
-[MSI](https://www.virustotal.com/gui/file/DE5A2839169D90F5C4E37D6A7105202E8B6EC47A857460AEAEA44D9C2D54A124)
+[MSI](https://www.virustotal.com/gui/file/C592461D7CF9289BA9925C0B339E7DB43EC0D137899584D326C2DA00FA1EB79D)
 
 Jotti (13 engines, no detections):
-[Lunex_1.5.4_x64-setup.exe](https://virusscan.jotti.org/en-US/filescanjob/vrgxg4nokv)
+[Lunex_1.5.4_x64-setup.exe](https://virusscan.jotti.org/en-US/filescanjob/ois1k0r55r)
 
 The installer is not Authenticode-signed yet, so Windows SmartScreen may show a
 warning. You can verify the hash, check VirusTotal, or
@@ -211,9 +212,9 @@ Lunex — это настольный лаунчер для **Minecraft: Java Ed
 
 - **Офлайн-скины видны другим игрокам Lunex**: лаунчер публикует офлайн-скин в
   Lunex Skins и добавляет [authlib-injector](https://github.com/yushijinhun/authlib-injector)
-  в JVM для офлайн-аккаунтов, поэтому другие игроки Lunex видят скин на любом
-  сервере, включая ванильные сборки. Агент скачивается один раз и проверяется по
-  SHA-256.
+  в JVM для офлайн-аккаунтов, поэтому другие игроки Lunex с офлайн-аккаунтом
+  видят скин на любом сервере, который принимает офлайн-аккаунты, включая
+  ванильные сборки. Агент скачивается один раз и проверяется по SHA-256.
 - **CustomSkinLoader**: модифицированные сборки по-прежнему получают источник
   `Lunex` (`CustomSkinAPI`), так что скин работает, даже если Java-агент не
   удалось подключить.
@@ -223,8 +224,9 @@ Lunex — это настольный лаунчер для **Minecraft: Java Ed
 - **Переключатель в настройках**: **Показывать мой скин другим игрокам Lunex**
   публикует или снимает все офлайн-скины сразу. Удаление офлайн-аккаунта также
   убирает его скин из сервиса.
-- **Честное ограничение**: игроки без Lunex и чистый ванильный клиент видят
-  стандартный скин. Глобально скин виден всем только у аккаунта Microsoft.
+- **Честное ограничение**: игроки без Lunex, клиенты без агента и игроки с
+  аккаунтом Microsoft видят стандартный или Mojang-скин. Глобально скин виден
+  всем только у аккаунта Microsoft.
 - **Безопасное хранение скинов**: офлайн-скины перенесены из альтернативных
   потоков NTFS в обычные файлы (`skins/offline_<uuid>.png`); старые файлы
   мигрируют при первом обращении.
@@ -279,9 +281,9 @@ SHA-256 для 1.5.4:
 
 | Файл | SHA-256 |
 | --- | --- |
-| `Lunex_1.5.4_x64-setup.exe` | `47DECAD6C961AD0335197C6E57A317C6E8FC8EA48603462A1D74D6B3370096DE` |
-| `Lunex_1.5.4_x64_en-US.msi` | `DE5A2839169D90F5C4E37D6A7105202E8B6EC47A857460AEAEA44D9C2D54A124` |
-| `lunex.exe` (portable) | `E12CFA609FAF28940E876B9C2D8BA8122F9E83D32B53A02C15CE0E6C6016B66B` |
+| `Lunex_1.5.4_x64-setup.exe` | `E591B168E037321EF0716CE861C79F63353B5388780A3405639BD57C6BB2F60C` |
+| `Lunex_1.5.4_x64_en-US.msi` | `C592461D7CF9289BA9925C0B339E7DB43EC0D137899584D326C2DA00FA1EB79D` |
+| `lunex.exe` (portable) | `AF61A44DD3C2E0C1B8A3399B917E521FA00E0ED54F45953821B4AE54F42F8DE6` |
 
 Проверка файла в PowerShell:
 
@@ -290,12 +292,12 @@ Get-FileHash .\Lunex_1.5.4_x64-setup.exe -Algorithm SHA256
 ```
 
 VirusTotal:
-[setup.exe](https://www.virustotal.com/gui/file/47DECAD6C961AD0335197C6E57A317C6E8FC8EA48603462A1D74D6B3370096DE)
+[setup.exe](https://www.virustotal.com/gui/file/E591B168E037321EF0716CE861C79F63353B5388780A3405639BD57C6BB2F60C)
 ·
-[MSI](https://www.virustotal.com/gui/file/DE5A2839169D90F5C4E37D6A7105202E8B6EC47A857460AEAEA44D9C2D54A124)
+[MSI](https://www.virustotal.com/gui/file/C592461D7CF9289BA9925C0B339E7DB43EC0D137899584D326C2DA00FA1EB79D)
 
 Jotti (13 движков, обнаружений нет):
-[Lunex_1.5.4_x64-setup.exe](https://virusscan.jotti.org/en-US/filescanjob/vrgxg4nokv)
+[Lunex_1.5.4_x64-setup.exe](https://virusscan.jotti.org/en-US/filescanjob/ois1k0r55r)
 
 У установщика пока нет подписи Authenticode, поэтому Windows SmartScreen может
 показать предупреждение. Проверьте хеш, отчёт VirusTotal или

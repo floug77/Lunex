@@ -6,9 +6,9 @@ Current release: **1.5.4** (Windows x64).
 
 | File | SHA-256 |
 | --- | --- |
-| `Lunex_1.5.4_x64-setup.exe` | `47DECAD6C961AD0335197C6E57A317C6E8FC8EA48603462A1D74D6B3370096DE` |
-| `Lunex_1.5.4_x64_en-US.msi` | `DE5A2839169D90F5C4E37D6A7105202E8B6EC47A857460AEAEA44D9C2D54A124` |
-| `lunex.exe` (portable) | `E12CFA609FAF28940E876B9C2D8BA8122F9E83D32B53A02C15CE0E6C6016B66B` |
+| `Lunex_1.5.4_x64-setup.exe` | `E591B168E037321EF0716CE861C79F63353B5388780A3405639BD57C6BB2F60C` |
+| `Lunex_1.5.4_x64_en-US.msi` | `C592461D7CF9289BA9925C0B339E7DB43EC0D137899584D326C2DA00FA1EB79D` |
+| `lunex.exe` (portable) | `AF61A44DD3C2E0C1B8A3399B917E521FA00E0ED54F45953821B4AE54F42F8DE6` |
 
 PowerShell:
 
@@ -18,13 +18,13 @@ Get-FileHash .\Lunex_1.5.4_x64-setup.exe -Algorithm SHA256
 
 VirusTotal:
 
-- [Lunex_1.5.4_x64-setup.exe](https://www.virustotal.com/gui/file/47DECAD6C961AD0335197C6E57A317C6E8FC8EA48603462A1D74D6B3370096DE)
-- [Lunex_1.5.4_x64_en-US.msi](https://www.virustotal.com/gui/file/DE5A2839169D90F5C4E37D6A7105202E8B6EC47A857460AEAEA44D9C2D54A124)
-- [lunex.exe (portable)](https://www.virustotal.com/gui/file/E12CFA609FAF28940E876B9C2D8BA8122F9E83D32B53A02C15CE0E6C6016B66B)
+- [Lunex_1.5.4_x64-setup.exe](https://www.virustotal.com/gui/file/E591B168E037321EF0716CE861C79F63353B5388780A3405639BD57C6BB2F60C)
+- [Lunex_1.5.4_x64_en-US.msi](https://www.virustotal.com/gui/file/C592461D7CF9289BA9925C0B339E7DB43EC0D137899584D326C2DA00FA1EB79D)
+- [lunex.exe (portable)](https://www.virustotal.com/gui/file/AF61A44DD3C2E0C1B8A3399B917E521FA00E0ED54F45953821B4AE54F42F8DE6)
 
 Jotti (13 engines, no detections):
 
-- [Lunex_1.5.4_x64-setup.exe](https://virusscan.jotti.org/en-US/filescanjob/vrgxg4nokv)
+- [Lunex_1.5.4_x64-setup.exe](https://virusscan.jotti.org/en-US/filescanjob/ois1k0r55r)
 
 VirusTotal pages become available after a file has been uploaded there. The
 Jotti scan was run against the published 1.5.4 installer and is available now.
@@ -57,9 +57,10 @@ with a Minisign key and are verified by the launcher before installation.
 
 An offline account still cannot have a globally visible skin. Only a Microsoft
 account makes a skin visible to every client. Lunex Skins makes offline skins
-visible to other Lunex players (including on vanilla instances, through
-authlib-injector); players without Lunex and clients without the agent see the
-default skin.
+visible to other Lunex players who launch an offline account (the launcher adds
+authlib-injector automatically), including on vanilla instances. Players without
+Lunex, clients without the agent and Microsoft-account players see the default
+or Mojang skin.
 
 The full source code is available at <https://github.com/floug77/Lunex> and can
 be built locally:
@@ -87,9 +88,9 @@ Do not open a public issue for security problems.
 
 | Файл | SHA-256 |
 | --- | --- |
-| `Lunex_1.5.4_x64-setup.exe` | `47DECAD6C961AD0335197C6E57A317C6E8FC8EA48603462A1D74D6B3370096DE` |
-| `Lunex_1.5.4_x64_en-US.msi` | `DE5A2839169D90F5C4E37D6A7105202E8B6EC47A857460AEAEA44D9C2D54A124` |
-| `lunex.exe` (portable) | `E12CFA609FAF28940E876B9C2D8BA8122F9E83D32B53A02C15CE0E6C6016B66B` |
+| `Lunex_1.5.4_x64-setup.exe` | `E591B168E037321EF0716CE861C79F63353B5388780A3405639BD57C6BB2F60C` |
+| `Lunex_1.5.4_x64_en-US.msi` | `C592461D7CF9289BA9925C0B339E7DB43EC0D137899584D326C2DA00FA1EB79D` |
+| `lunex.exe` (portable) | `AF61A44DD3C2E0C1B8A3399B917E521FA00E0ED54F45953821B4AE54F42F8DE6` |
 
 PowerShell:
 
@@ -99,13 +100,13 @@ Get-FileHash .\Lunex_1.5.4_x64-setup.exe -Algorithm SHA256
 
 VirusTotal:
 
-- [Lunex_1.5.4_x64-setup.exe](https://www.virustotal.com/gui/file/47DECAD6C961AD0335197C6E57A317C6E8FC8EA48603462A1D74D6B3370096DE)
-- [Lunex_1.5.4_x64_en-US.msi](https://www.virustotal.com/gui/file/DE5A2839169D90F5C4E37D6A7105202E8B6EC47A857460AEAEA44D9C2D54A124)
-- [lunex.exe (portable)](https://www.virustotal.com/gui/file/E12CFA609FAF28940E876B9C2D8BA8122F9E83D32B53A02C15CE0E6C6016B66B)
+- [Lunex_1.5.4_x64-setup.exe](https://www.virustotal.com/gui/file/E591B168E037321EF0716CE861C79F63353B5388780A3405639BD57C6BB2F60C)
+- [Lunex_1.5.4_x64_en-US.msi](https://www.virustotal.com/gui/file/C592461D7CF9289BA9925C0B339E7DB43EC0D137899584D326C2DA00FA1EB79D)
+- [lunex.exe (portable)](https://www.virustotal.com/gui/file/AF61A44DD3C2E0C1B8A3399B917E521FA00E0ED54F45953821B4AE54F42F8DE6)
 
 Jotti (13 движков, обнаружений нет):
 
-- [Lunex_1.5.4_x64-setup.exe](https://virusscan.jotti.org/en-US/filescanjob/vrgxg4nokv)
+- [Lunex_1.5.4_x64-setup.exe](https://virusscan.jotti.org/en-US/filescanjob/ois1k0r55r)
 
 Страницы VirusTotal становятся доступны после загрузки файла на VirusTotal.
 Сканирование Jotti выполнено для опубликованного установщика 1.5.4 и доступно
@@ -140,8 +141,10 @@ Jotti (13 движков, обнаружений нет):
 
 Офлайн-аккаунт по-прежнему не может иметь глобально видимый скин. Глобально
 скин виден всем только у аккаунта Microsoft. Lunex Skins делает офлайн-скины
-видимыми другим игрокам Lunex (включая ванильные сборки, через
-authlib-injector); игроки без Lunex и клиенты без агента видят стандартный скин.
+видимыми другим игрокам Lunex, которые запускают игру с офлайн-аккаунта (лаунчер
+сам подключает authlib-injector), включая ванильные сборки. Игроки без Lunex,
+клиенты без агента и игроки с аккаунтом Microsoft видят стандартный или
+Mojang-скин.
 
 Полный исходный код доступен на <https://github.com/floug77/Lunex> и собирается
 локально:
