@@ -58,7 +58,7 @@ async function route(request, env) {
           implementationVersion: "1.0.0",
           "feature.no_mojang_namespace": true,
           "feature.legacy_skin_api": false,
-          "feature.usernameCheck": false,
+          "feature.username_check": false,
           "feature.enable_profile_key": false,
           "feature.enable_mojang_anti_features": false,
         },
