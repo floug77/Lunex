@@ -115,7 +115,7 @@ Check a downloaded file in PowerShell:
 Get-FileHash .\Lunex_1.5.4_x64-setup.exe -Algorithm SHA256
 ```
 
-VirusTotal:
+VirusTotal (pages appear after the files are uploaded):
 [setup.exe](https://www.virustotal.com/gui/file/E591B168E037321EF0716CE861C79F63353B5388780A3405639BD57C6BB2F60C)
 ·
 [MSI](https://www.virustotal.com/gui/file/C592461D7CF9289BA9925C0B339E7DB43EC0D137899584D326C2DA00FA1EB79D)
@@ -291,7 +291,7 @@ SHA-256 для 1.5.4:
 Get-FileHash .\Lunex_1.5.4_x64-setup.exe -Algorithm SHA256
 ```
 
-VirusTotal:
+VirusTotal (страницы появятся после загрузки файлов):
 [setup.exe](https://www.virustotal.com/gui/file/E591B168E037321EF0716CE861C79F63353B5388780A3405639BD57C6BB2F60C)
 ·
 [MSI](https://www.virustotal.com/gui/file/C592461D7CF9289BA9925C0B339E7DB43EC0D137899584D326C2DA00FA1EB79D)
