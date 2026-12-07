@@ -19,6 +19,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Segmented } from "@/components/ui/segmented";
 import {
   Select,
   SelectContent,
@@ -195,28 +196,16 @@ export default function Onboarding() {
                     <Sun className="h-3.5 w-3.5 text-muted-foreground" />
                     {t("settings.theme")}
                   </Label>
-                  <div className="grid h-11 grid-cols-3 gap-1 rounded-full bg-surface-high p-1">
-                    {THEMES.map((theme) => {
-                      const Icon = theme.icon;
-                      const selected = settings.theme === theme.value;
-                      return (
-                        <button
-                          key={theme.value}
-                          type="button"
-                          onClick={() => void patch({ theme: theme.value })}
-                          className={cn(
-                            "flex min-w-0 items-center justify-center gap-1.5 rounded-full px-1 text-xs font-bold transition-colors",
-                            selected
-                              ? "bg-secondary text-secondary-foreground"
-                              : "text-muted-foreground hover:text-foreground",
-                          )}
-                        >
-                          <Icon className="h-3.5 w-3.5 shrink-0" />
-                          <span className="truncate">{t(theme.key)}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
+                  <Segmented
+                    value={settings.theme}
+                    onChange={(theme) => void patch({ theme })}
+                    size="sm"
+                    options={THEMES.map((theme) => ({
+                      value: theme.value,
+                      label: t(theme.key),
+                      icon: theme.icon,
+                    }))}
+                  />
                 </div>
               </div>
             </div>

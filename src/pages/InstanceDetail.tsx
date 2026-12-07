@@ -21,8 +21,9 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Segmented } from "@/components/ui/segmented";
 import { ConfirmDialog } from "@/components/common/ConfirmDialog";
+import { SmoothHeight } from "@/components/common/SmoothHeight";
 import { EmptyState } from "@/components/common/EmptyState";
 import { InstanceIcon } from "@/components/common/InstanceIcon";
 import { OverviewTab } from "@/components/instance/OverviewTab";
@@ -265,46 +266,46 @@ export default function InstanceDetail() {
         </div>
       </div>
 
-      <Tabs value={tab} onValueChange={changeTab}>
-        <TabsList className="h-auto w-full flex-wrap justify-start gap-1">
-          {TABS.map((value) => (
-            <TabsTrigger key={value} value={value} className="px-2.5">
-              {t(`detail.tab.${value}`)}
-            </TabsTrigger>
-          ))}
-        </TabsList>
+      <Segmented
+        value={tab}
+        onChange={changeTab}
+        size="sm"
+        fill={false}
+        className="w-full"
+        options={TABS.map((value) => ({
+          value,
+          label: t(`detail.tab.${value}`),
+        }))}
+      />
 
-        <TabsContent value="overview">
-          <OverviewTab instance={instance} onChangeTab={changeTab} />
-        </TabsContent>
-        <TabsContent value="mods">
-          <ModsTab instance={instance} />
-        </TabsContent>
-        <TabsContent value="resourcepacks">
-          <PacksTab instance={instance} kind="resourcepack" />
-        </TabsContent>
-        <TabsContent value="shaders">
-          <PacksTab instance={instance} kind="shader" />
-        </TabsContent>
-        <TabsContent value="datapacks">
-          <PacksTab instance={instance} kind="datapack" />
-        </TabsContent>
-        <TabsContent value="worlds">
-          <WorldsTab instance={instance} />
-        </TabsContent>
-        <TabsContent value="servers">
-          <ServersTab instance={instance} />
-        </TabsContent>
-        <TabsContent value="screenshots">
-          <ScreenshotsTab instance={instance} />
-        </TabsContent>
-        <TabsContent value="logs">
-          <LogsTab instance={instance} />
-        </TabsContent>
-        <TabsContent value="settings">
-          <InstanceSettingsTab instance={instance} onDeleted={() => navigate("/instances")} />
-        </TabsContent>
-      </Tabs>
+      <SmoothHeight className="mt-4">
+        <div
+          key={tab}
+          className="animate-in fade-in-0 slide-in-from-bottom-1 duration-200"
+        >
+          {tab === "overview" ? (
+            <OverviewTab instance={instance} onChangeTab={changeTab} />
+          ) : null}
+          {tab === "mods" ? <ModsTab instance={instance} /> : null}
+          {tab === "resourcepacks" ? (
+            <PacksTab instance={instance} kind="resourcepack" />
+          ) : null}
+          {tab === "shaders" ? <PacksTab instance={instance} kind="shader" /> : null}
+          {tab === "datapacks" ? (
+            <PacksTab instance={instance} kind="datapack" />
+          ) : null}
+          {tab === "worlds" ? <WorldsTab instance={instance} /> : null}
+          {tab === "servers" ? <ServersTab instance={instance} /> : null}
+          {tab === "screenshots" ? <ScreenshotsTab instance={instance} /> : null}
+          {tab === "logs" ? <LogsTab instance={instance} /> : null}
+          {tab === "settings" ? (
+            <InstanceSettingsTab
+              instance={instance}
+              onDeleted={() => navigate("/instances")}
+            />
+          ) : null}
+        </div>
+      </SmoothHeight>
 
       <ConfirmDialog
         open={deleteOpen}

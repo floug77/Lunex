@@ -14,7 +14,7 @@ UpgradeBehavior: install
 Installers:
 - Architecture: x64
   InstallerUrl: https://github.com/floug77/Lunex/releases/download/v1.6.0/Lunex_1.6.0_x64-setup.exe
-  InstallerSha256: B8468174B8AF60C402FBD13887B8DCC3230C9AD23A85917C45570E5B44F6B524
+  InstallerSha256: 120558A273843D0B49B29A4308FB4179997EE72C66339E5BB09431746B7F20F3
   InstallerSwitches:
     Silent: /S
     SilentWithProgress: /S

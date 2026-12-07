@@ -25,6 +25,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { Segmented } from "@/components/ui/segmented";
 import { PageHeader } from "@/components/common/PageHeader";
 import { EmptyState } from "@/components/common/EmptyState";
 import { api } from "@/lib/api";
@@ -437,27 +438,20 @@ export default function Browse() {
       />
 
       <div className="flex flex-wrap items-center gap-2">
-        <div className="inline-flex rounded-full bg-surface-high p-1.5">
-          {SOURCES.map((source) => (
-            <button
-              key={source}
-              type="button"
-              onClick={() => {
-                const next = { ...form, source };
-                setForm(next);
-                setApplied(next);
-              }}
-              className={cn(
-                "rounded-full px-4 py-1.5 text-[13px] font-bold transition-colors",
-                form.source === source
-                  ? "md3-chip-active bg-secondary text-secondary-foreground"
-                  : "text-muted-foreground hover:text-foreground",
-              )}
-            >
-              {t(`browse.source.${source}`)}
-            </button>
-          ))}
-        </div>
+        <Segmented
+          value={form.source}
+          onChange={(source) => {
+            const next = { ...form, source };
+            setForm(next);
+            setApplied(next);
+          }}
+          options={SOURCES.map((source) => ({
+            value: source,
+            label: t(`browse.source.${source}`),
+          }))}
+          fill={false}
+          size="sm"
+        />
 
         <div className="ml-auto flex items-center gap-2">
           <Select
@@ -520,27 +514,20 @@ export default function Browse() {
         </div>
       )}
 
-      <div className="flex flex-wrap gap-1.5">
-        {TYPES.map((type) => (
-          <button
-            key={type}
-            type="button"
-            onClick={() => {
-              const next = { ...form, type };
-              setForm(next);
-              setApplied(next);
-            }}
-            className={cn(
-              "rounded-full px-3.5 py-1.5 text-xs font-bold transition-colors",
-              form.type === type
-                ? "md3-chip-active bg-secondary text-secondary-foreground"
-                : "bg-card text-muted-foreground hover:text-foreground",
-            )}
-          >
-            {t(`browse.type.${type}`)}
-          </button>
-        ))}
-      </div>
+      <Segmented
+        value={form.type}
+        onChange={(type) => {
+          const next = { ...form, type };
+          setForm(next);
+          setApplied(next);
+        }}
+        options={TYPES.map((type) => ({
+          value: type,
+          label: t(`browse.type.${type}`),
+        }))}
+        fill={false}
+        size="sm"
+      />
 
       <form
         onSubmit={(event) => {

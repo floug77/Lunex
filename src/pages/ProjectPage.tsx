@@ -37,8 +37,9 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Segmented } from "@/components/ui/segmented";
 import { EmptyState } from "@/components/common/EmptyState";
+import { SmoothHeight } from "@/components/common/SmoothHeight";
 import { Loading } from "@/components/common/Loading";
 import { api } from "@/lib/api";
 import { toastError } from "@/lib/errors";
@@ -410,34 +411,19 @@ export default function ProjectPage() {
               </div>
 
               {!isModpack ? (
-                <div className="inline-flex w-full rounded-full bg-surface-high p-1">
-                  <button
-                    type="button"
-                    aria-pressed={!allVersions}
-                    onClick={() => setAllVersions(false)}
-                    className={cn(
-                      "flex-1 rounded-full px-2 py-1.5 text-[11px] font-bold transition-colors",
-                      !allVersions
-                        ? "md3-chip-active bg-secondary text-secondary-foreground"
-                        : "text-muted-foreground hover:text-foreground",
-                    )}
-                  >
-                    {t("browse.project.compatibleVersions")}
-                  </button>
-                  <button
-                    type="button"
-                    aria-pressed={allVersions}
-                    onClick={() => setAllVersions(true)}
-                    className={cn(
-                      "flex-1 rounded-full px-2 py-1.5 text-[11px] font-bold transition-colors",
-                      allVersions
-                        ? "md3-chip-active bg-secondary text-secondary-foreground"
-                        : "text-muted-foreground hover:text-foreground",
-                    )}
-                  >
-                    {t("browse.project.allVersions")}
-                  </button>
-                </div>
+                <Segmented
+                  value={allVersions ? "all" : "compatible"}
+                  onChange={(value) => setAllVersions(value === "all")}
+                  size="sm"
+                  className="w-full"
+                  options={[
+                    {
+                      value: "compatible",
+                      label: t("browse.project.compatibleVersions"),
+                    },
+                    { value: "all", label: t("browse.project.allVersions") },
+                  ]}
+                />
               ) : null}
             </div>
 
@@ -494,19 +480,29 @@ export default function ProjectPage() {
         </CardContent>
       </Card>
 
-      <Tabs value={tab} onValueChange={setTab}>
-        <TabsList className="h-auto flex-wrap">
-          <TabsTrigger value="about">{t("browse.project.about")}</TabsTrigger>
-          <TabsTrigger value="versions">{t("browse.project.versions")}</TabsTrigger>
-          {data.gallery.length > 0 ? (
-            <TabsTrigger value="gallery">{t("browse.project.gallery")}</TabsTrigger>
-          ) : null}
-          {data.links.length > 0 ? (
-            <TabsTrigger value="links">{t("browse.project.links")}</TabsTrigger>
-          ) : null}
-        </TabsList>
+      <Segmented
+        value={tab}
+        onChange={setTab}
+        size="sm"
+        fill={false}
+        options={[
+          { value: "about", label: t("browse.project.about") },
+          { value: "versions", label: t("browse.project.versions") },
+          ...(data.gallery.length > 0
+            ? [{ value: "gallery", label: t("browse.project.gallery") }]
+            : []),
+          ...(data.links.length > 0
+            ? [{ value: "links", label: t("browse.project.links") }]
+            : []),
+        ]}
+      />
 
-        <TabsContent value="about">
+      <SmoothHeight className="mt-4">
+        <div
+          key={tab}
+          className="animate-in fade-in-0 slide-in-from-bottom-1 duration-200"
+        >
+        {tab === "about" ? (
           <Card>
             <CardContent className="p-5">
               {data.body ? (
@@ -518,9 +514,9 @@ export default function ProjectPage() {
               )}
             </CardContent>
           </Card>
-        </TabsContent>
+        ) : null}
 
-        <TabsContent value="versions">
+        {tab === "versions" ? (
           <div className="space-y-2">
             {(versions.data ?? []).length === 0 ? (
               <EmptyState
@@ -616,11 +612,10 @@ export default function ProjectPage() {
               })
             )}
           </div>
-        </TabsContent>
+        ) : null}
 
-        {data.gallery.length > 0 ? (
-          <TabsContent value="gallery">
-            <div className="grid gap-3 sm:grid-cols-2">
+        {tab === "gallery" && data.gallery.length > 0 ? (
+          <div className="grid gap-3 sm:grid-cols-2">
               {data.gallery.map((image, index) => (
                 <figure
                   key={`${image.url}-${index}`}
@@ -640,12 +635,10 @@ export default function ProjectPage() {
                 </figure>
               ))}
             </div>
-          </TabsContent>
         ) : null}
 
-        {data.links.length > 0 ? (
-          <TabsContent value="links">
-            <Card>
+        {tab === "links" && data.links.length > 0 ? (
+          <Card>
               <CardContent className="divide-y divide-border/70 p-0">
                 {data.links.map((link) => (
                   <button
@@ -665,9 +658,9 @@ export default function ProjectPage() {
                 ))}
               </CardContent>
             </Card>
-          </TabsContent>
         ) : null}
-      </Tabs>
+        </div>
+      </SmoothHeight>
 
       <Dialog open={!!outcome} onOpenChange={(open) => !open && setOutcome(null)}>
         <DialogContent className="max-h-[85vh] max-w-xl overflow-y-auto scrollbar-thin">

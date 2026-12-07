@@ -21,6 +21,7 @@ import {
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Segmented } from "@/components/ui/segmented";
 import {
   Select,
   SelectContent,
@@ -421,40 +422,27 @@ export default function Instances() {
             <SelectItem value="manual">{t("instances.sort.manual")}</SelectItem>
           </SelectContent>
         </Select>
-        <div
-          className="inline-flex shrink-0 rounded-full bg-surface-high p-1"
-          role="group"
-          aria-label={t("instances.view.label")}
-        >
-          <button
-            type="button"
-            aria-pressed={view === "grid"}
-            title={t("instances.view.grid")}
-            onClick={() => setView("grid")}
-            className={cn(
-              "flex h-8 w-9 items-center justify-center rounded-full transition-colors",
-              view === "grid"
-                ? "bg-secondary text-secondary-foreground"
-                : "text-muted-foreground hover:text-foreground",
-            )}
-          >
-            <LayoutGrid className="h-4 w-4" />
-          </button>
-          <button
-            type="button"
-            aria-pressed={view === "compact"}
-            title={t("instances.view.compact")}
-            onClick={() => setView("compact")}
-            className={cn(
-              "flex h-8 w-9 items-center justify-center rounded-full transition-colors",
-              view === "compact"
-                ? "bg-secondary text-secondary-foreground"
-                : "text-muted-foreground hover:text-foreground",
-            )}
-          >
-            <List className="h-4 w-4" />
-          </button>
-        </div>
+        <Segmented
+          value={view}
+          onChange={setView}
+          size="sm"
+          fill={false}
+          className="shrink-0"
+          options={[
+            {
+              value: "grid",
+              icon: LayoutGrid,
+              label: "",
+              ariaLabel: t("instances.view.grid"),
+            },
+            {
+              value: "compact",
+              icon: List,
+              label: "",
+              ariaLabel: t("instances.view.compact"),
+            },
+          ]}
+        />
       </div>
 
       {instances.length > 0 ? (
