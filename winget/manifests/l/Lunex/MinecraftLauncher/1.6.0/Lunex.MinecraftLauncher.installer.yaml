@@ -1,0 +1,22 @@
+PackageIdentifier: Lunex.MinecraftLauncher
+PackageVersion: 1.6.0
+InstallerLocale: en-US
+Platform:
+- Windows.Desktop
+MinimumOSVersion: 10.0.0.0
+InstallerType: nullsoft
+Scope: user
+InstallModes:
+- interactive
+- silent
+- silentWithProgress
+UpgradeBehavior: install
+Installers:
+- Architecture: x64
+  InstallerUrl: https://github.com/floug77/Lunex/releases/download/v1.6.0/Lunex_1.6.0_x64-setup.exe
+  InstallerSha256: B8468174B8AF60C402FBD13887B8DCC3230C9AD23A85917C45570E5B44F6B524
+  InstallerSwitches:
+    Silent: /S
+    SilentWithProgress: /S
+ManifestType: installer
+ManifestVersion: 1.6.0

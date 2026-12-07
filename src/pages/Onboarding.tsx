@@ -13,9 +13,7 @@ import {
   Monitor,
   Moon,
   Sun,
-  UserRound,
 } from "lucide-react";
-import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -54,14 +52,12 @@ export default function Onboarding() {
   const settings = useAppStore((state) => state.settings);
   const accounts = useAppStore((state) => state.accounts);
   const setSettings = useAppStore((state) => state.setSettings);
-  const refreshAccounts = useAppStore((state) => state.refreshAccounts);
   const refreshInstances = useAppStore((state) => state.refreshInstances);
   const setSelected = useAppStore((state) => state.setSelectedInstance);
 
   const [step, setStep] = useState(0);
   const [busy, setBusy] = useState(false);
   const [msOpen, setMsOpen] = useState(false);
-  const [nick, setNick] = useState("");
   const [instanceName, setInstanceName] = useState("");
   const [gameVersion, setGameVersion] = useState("");
   const [loaderKind, setLoaderKind] = useState("vanilla");
@@ -98,23 +94,6 @@ export default function Onboarding() {
       setSettings(saved);
     } catch (error) {
       toastError(t, error);
-    }
-  }
-
-  async function createOffline() {
-    if (!nick.trim() || busy) return;
-    setBusy(true);
-    try {
-      await api.createOfflineAccount(nick.trim());
-      await refreshAccounts();
-      const fresh = await api.getSettings();
-      setSettings(fresh);
-      setNick("");
-      toast.success(t("onboarding.accountAdded"));
-    } catch (error) {
-      toastError(t, error);
-    } finally {
-      setBusy(false);
     }
   }
 
@@ -272,43 +251,30 @@ export default function Onboarding() {
                   <Badge variant="success">{t("onboarding.ready")}</Badge>
                 </div>
               ) : (
-                <>
-                  <Button
-                    variant="outline"
-                    className="w-full justify-start"
-                    onClick={() => setMsOpen(true)}
-                  >
-                    <LogIn className="h-4 w-4" />
-                    {t("accounts.addMicrosoft")}
-                  </Button>
-                  <div className="flex items-center gap-3">
-                    <div className="h-px flex-1 bg-border" />
-                    <span className="text-[11px] uppercase tracking-wide text-muted-foreground">
-                      {t("common.or")}
-                    </span>
-                    <div className="h-px flex-1 bg-border" />
-                  </div>
-                  <div className="flex gap-2">
-                    <Input
-                      value={nick}
-                      onChange={(event) => setNick(event.target.value)}
-                      placeholder={t("accounts.usernamePlaceholder")}
-                      maxLength={16}
-                      onKeyDown={(event) => {
-                        if (event.key === "Enter") void createOffline();
-                      }}
-                    />
-                    <Button
-                      variant="secondary"
-                      loading={busy}
-                      onClick={() => void createOffline()}
-                    >
-                      <UserRound className="h-4 w-4" />
-                      {t("accounts.addOffline")}
-                    </Button>
-                  </div>
-                </>
+                <p className="rounded-[24px] bg-surface-low p-4 text-sm text-muted-foreground">
+                  {t("accounts.lunexAccountRequired")}
+                </p>
               )}
+
+              <div className="flex items-center gap-3">
+                <div className="h-px flex-1 bg-border" />
+                <span className="text-[11px] uppercase tracking-wide text-muted-foreground">
+                  {t("common.or")}
+                </span>
+                <div className="h-px flex-1 bg-border" />
+              </div>
+
+              <Button
+                variant="outline"
+                className="w-full justify-start"
+                onClick={() => setMsOpen(true)}
+              >
+                <LogIn className="h-4 w-4" />
+                {t("accounts.addMicrosoft")}
+              </Button>
+              <p className="text-[11px] text-muted-foreground">
+                {t("onboarding.accountMicrosoftHint")}
+              </p>
             </div>
           ) : null}
 

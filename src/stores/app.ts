@@ -6,6 +6,7 @@ import type {
   AccountRecord,
   Bootstrap,
   Instance,
+  LunexAccount,
   Settings,
   SystemInfo,
 } from "@/types";
@@ -171,7 +172,12 @@ interface AppStore {
   groups: string[];
   system: SystemInfo | null;
   selectedInstanceId: string | null;
+  lunexGate: "checking" | "required" | "ready";
+  lunexAccount: LunexAccount | null;
+  lunexGateError: string | null;
   init: () => Promise<void>;
+  checkLunexGate: () => Promise<void>;
+  completeLunexGate: (account: LunexAccount) => void;
   reload: () => Promise<void>;
   refreshInstances: () => Promise<void>;
   refreshAccounts: () => Promise<void>;
@@ -209,6 +215,9 @@ export const useAppStore = create<AppStore>()((set, get) => ({
   groups: [],
   system: null,
   selectedInstanceId: null,
+  lunexGate: "checking",
+  lunexAccount: null,
+  lunexGateError: null,
 
   init: async () => {
     if (get().loading) return;
@@ -232,7 +241,9 @@ export const useAppStore = create<AppStore>()((set, get) => ({
         groups: data.groups,
         system: data.system,
         selectedInstanceId: selected,
+        lunexGate: "checking",
       });
+      await get().checkLunexGate();
     } catch (error) {
       set({
         ready: true,
@@ -240,6 +251,41 @@ export const useAppStore = create<AppStore>()((set, get) => ({
         error: parseError(error).message,
       });
     }
+  },
+
+  checkLunexGate: async () => {
+    set({ lunexGate: "checking", lunexGateError: null });
+    try {
+      const account = await api.lunexGateStatus();
+      if (!account) {
+        set({ lunexGate: "required", lunexAccount: null });
+        return;
+      }
+      await get().refreshAccounts();
+      await get().refreshSettings();
+      set({ lunexGate: "ready", lunexAccount: account });
+      void api
+        .lunexSyncAccounts()
+        .then((accounts) => {
+          set({ accounts });
+          if (!accounts.some((item) => item.kind === "offline" && item.lunexAccountId)) {
+            void get().checkLunexGate();
+          }
+        })
+        .catch(() => {});
+    } catch (error) {
+      set({
+        lunexGate: "required",
+        lunexAccount: null,
+        lunexGateError: parseError(error).message,
+      });
+    }
+  },
+
+  completeLunexGate: (account) => {
+    set({ lunexGate: "ready", lunexAccount: account, lunexGateError: null });
+    void get().refreshAccounts();
+    void get().refreshSettings();
   },
 
   reload: async () => {

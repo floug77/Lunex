@@ -30,6 +30,7 @@ const setupPath = join(nsisDir, setupName);
 const setupSigPath = `${setupPath}.sig`;
 const msiPath = join(msiDir, msiName);
 const msiSigPath = `${msiPath}.sig`;
+const portablePath = join(root, "src-tauri", "target", "release", "lunex.exe");
 
 for (const path of [setupPath, setupSigPath]) {
   if (!existsSync(path)) {
@@ -104,6 +105,7 @@ if (!releaseExists()) {
 const assets = [setupPath, setupSigPath, manifestPath];
 if (existsSync(msiPath)) assets.push(msiPath);
 if (existsSync(msiSigPath)) assets.push(msiSigPath);
+if (existsSync(portablePath)) assets.push(portablePath);
 
 gh(["release", "upload", tag, ...assets, "--repo", repo, "--clobber"]);
 

@@ -4,8 +4,11 @@ import { useQuery } from "@tanstack/react-query";
 import {
   AlertTriangle,
   Check,
+  KeyRound,
+  LogOut,
+  Mail,
   MoreHorizontal,
-  Plus,
+  Pencil,
   RefreshCw,
   ShieldCheck,
   Trash2,
@@ -37,6 +40,7 @@ import { EmptyState } from "@/components/common/EmptyState";
 import { ConfirmDialog } from "@/components/common/ConfirmDialog";
 import { AccountAvatar } from "@/components/common/AccountAvatar";
 import { MicrosoftLoginDialog } from "@/components/accounts/MicrosoftLoginDialog";
+import { LunexAccountDialog } from "@/components/accounts/LunexAccountDialog";
 import { SkinEditor } from "@/components/accounts/SkinEditor";
 import { api } from "@/lib/api";
 import { toastError } from "@/lib/errors";
@@ -55,12 +59,21 @@ export default function Accounts() {
   const setActiveAccountLocal = useAppStore((state) => state.setActiveAccountLocal);
 
   const [msOpen, setMsOpen] = useState(false);
-  const [offlineOpen, setOfflineOpen] = useState(false);
-  const [offlineName, setOfflineName] = useState("");
-  const [offlineBusy, setOfflineBusy] = useState(false);
+  const [lunexOpen, setLunexOpen] = useState(false);
+  const [lunexMode, setLunexMode] = useState<"login" | "register">("login");
+  const [lunexName, setLunexName] = useState("");
   const [busyId, setBusyId] = useState<string | null>(null);
   const [removeTarget, setRemoveTarget] = useState<AccountRecord | null>(null);
   const [skinAccount, setSkinAccount] = useState<AccountRecord | null>(null);
+  const [renameTarget, setRenameTarget] = useState<AccountRecord | null>(null);
+  const [renameName, setRenameName] = useState("");
+  const [renameBusy, setRenameBusy] = useState(false);
+  const [emailTarget, setEmailTarget] = useState<AccountRecord | null>(null);
+  const [emailValue, setEmailValue] = useState("");
+  const [emailBusy, setEmailBusy] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<AccountRecord | null>(null);
+  const [deletePassword, setDeletePassword] = useState("");
+  const [deleteBusy, setDeleteBusy] = useState(false);
 
   const activeId = settings?.activeAccount ?? null;
 
@@ -70,8 +83,17 @@ export default function Accounts() {
     staleTime: 5 * 60_000,
   });
 
-  const nickValid = NICK_RE.test(offlineName.trim());
-  const nickTouched = offlineName.length > 0;
+  const lunexAccount = accounts.find(
+    (account) => account.kind === "offline" && account.lunexAccountId,
+  );
+  const lunexInfo = useQuery({
+    queryKey: ["lunex-account-info", lunexAccount?.id],
+    queryFn: () => api.lunexAccountInfo(lunexAccount!.id),
+    enabled: Boolean(lunexAccount),
+    staleTime: 60_000,
+  });
+  const [verifyBusy, setVerifyBusy] = useState(false);
+
   const sorted = useMemo(
     () =>
       [...accounts].sort((a, b) => {
@@ -82,20 +104,17 @@ export default function Accounts() {
     [accounts, activeId],
   );
 
-  async function createOffline() {
-    if (!nickValid) return;
-    setOfflineBusy(true);
+  async function resendVerification() {
+    if (!lunexAccount || verifyBusy) return;
+    setVerifyBusy(true);
     try {
-      await api.createOfflineAccount(offlineName.trim());
-      await refreshAccounts();
-      await refreshSettings();
-      toast.success(t("common.success"));
-      setOfflineOpen(false);
-      setOfflineName("");
+      await api.lunexResendVerification(lunexAccount.id);
+      toast.success(t("accounts.lunexVerifySent"));
+      await lunexInfo.refetch();
     } catch (error) {
       toastError(t, error);
     } finally {
-      setOfflineBusy(false);
+      setVerifyBusy(false);
     }
   }
 
@@ -141,6 +160,97 @@ export default function Accounts() {
     }
   }
 
+  function openLunex(mode: "login" | "register", name = "") {
+    setLunexMode(mode);
+    setLunexName(name);
+    setLunexOpen(true);
+  }
+
+  async function unlinkLunex(account: AccountRecord) {
+    setBusyId(account.id);
+    try {
+      await api.lunexLogout(account.id);
+      await refreshAccounts();
+      const gate = await api.lunexGateStatus();
+      if (!gate) void useAppStore.getState().checkLunexGate();
+      toast.success(t("accounts.lunexUnlinked"));
+    } catch (error) {
+      toastError(t, error);
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  function openRename(account: AccountRecord) {
+    setRenameTarget(account);
+    setRenameName(account.username);
+  }
+
+  async function renameLunex() {
+    if (!renameTarget || !NICK_RE.test(renameName.trim())) return;
+    setRenameBusy(true);
+    try {
+      await api.lunexRename(renameTarget.id, renameName.trim());
+      await refreshAccounts();
+      toast.success(t("accounts.lunexRenamed"));
+      setRenameTarget(null);
+    } catch (error) {
+      toastError(t, error);
+    } finally {
+      setRenameBusy(false);
+    }
+  }
+
+  function openEmail(account: AccountRecord) {
+    setEmailTarget(account);
+    setEmailValue(lunexInfo.data?.account.email ?? "");
+  }
+
+  const emailValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailValue.trim());
+
+  async function saveEmail() {
+    if (!emailTarget || !emailValid) return;
+    setEmailBusy(true);
+    try {
+      const outcome = await api.lunexSetEmail(emailTarget.id, emailValue.trim());
+      if (outcome.account.emailVerified) {
+        toast.success(t("accounts.lunexEmailVerified"));
+      } else if (outcome.emailVerificationSent) {
+        toast.success(t("accounts.lunexVerifySent"));
+      } else {
+        toast.warning(t("accounts.lunexVerifyUnavailable"));
+      }
+      await lunexInfo.refetch();
+      setEmailTarget(null);
+    } catch (error) {
+      toastError(t, error);
+    } finally {
+      setEmailBusy(false);
+    }
+  }
+
+  function openDelete(account: AccountRecord) {
+    setDeleteTarget(account);
+    setDeletePassword("");
+  }
+
+  async function deleteLunex() {
+    if (!deleteTarget || deletePassword.length < 8) return;
+    setDeleteBusy(true);
+    try {
+      await api.lunexDeleteAccount(deleteTarget.id, deletePassword);
+      await refreshAccounts();
+      const gate = await api.lunexGateStatus();
+      if (!gate) void useAppStore.getState().checkLunexGate();
+      toast.success(t("accounts.lunexDeleted"));
+      setDeleteTarget(null);
+    } catch (error) {
+      toastError(t, error);
+    } finally {
+      setDeleteBusy(false);
+    }
+  }
+
   return (
     <div className="mx-auto w-full max-w-[1240px] space-y-5 px-6 pb-10 pt-5">
       <PageHeader
@@ -148,9 +258,9 @@ export default function Accounts() {
         description={t("accounts.subtitle")}
         actions={
           <>
-            <Button variant="outline" onClick={() => setOfflineOpen(true)}>
-              <Plus className="h-4 w-4" />
-              {t("accounts.addOffline")}
+            <Button variant="outline" onClick={() => openLunex("login")}>
+              <KeyRound className="h-4 w-4" />
+              {t("accounts.addLunex")}
             </Button>
             <Button onClick={() => setMsOpen(true)}>
               <UserRound className="h-4 w-4" />
@@ -164,6 +274,28 @@ export default function Accounts() {
         <div className="flex items-start gap-2 rounded-[20px] bg-secondary-container/60 p-3 text-xs font-medium text-muted-foreground">
           <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
           {t("accounts.keyringUnavailable")}
+        </div>
+      ) : null}
+
+      {lunexInfo.data?.account.email &&
+      !lunexInfo.data.account.emailVerified ? (
+        <div className="flex flex-wrap items-start gap-2 rounded-[20px] bg-secondary-container/60 p-3 text-xs font-medium text-muted-foreground">
+          <Mail className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+          <span className="min-w-0 flex-1">
+            <span className="font-medium text-foreground">
+              {t("accounts.lunexEmailUnverified")}.{" "}
+            </span>
+            {t("accounts.lunexVerificationHint")}
+          </span>
+          <Button
+            variant="link"
+            size="sm"
+            className="h-auto shrink-0 p-0"
+            loading={verifyBusy}
+            onClick={() => void resendVerification()}
+          >
+            {t("accounts.lunexResend")}
+          </Button>
         </div>
       ) : null}
 
@@ -193,9 +325,9 @@ export default function Accounts() {
                 <UserRound className="h-4 w-4" />
                 {t("accounts.addMicrosoft")}
               </Button>
-              <Button variant="outline" onClick={() => setOfflineOpen(true)}>
-                <Plus className="h-4 w-4" />
-                {t("accounts.addOffline")}
+              <Button variant="outline" onClick={() => openLunex("register")}>
+                <KeyRound className="h-4 w-4" />
+                {t("accounts.addLunex")}
               </Button>
             </div>
           }
@@ -228,6 +360,11 @@ export default function Accounts() {
                             ? t("accounts.microsoft")
                             : t("accounts.offline")}
                         </Badge>
+                        {account.lunexAccountId ? (
+                          <Badge variant="secondary" className="text-[10px]">
+                            {t("accounts.lunexBadge")}
+                          </Badge>
+                        ) : null}
                         <span className="text-[11px] text-muted-foreground">
                           {relativeTime(account.lastUsed)}
                         </span>
@@ -254,6 +391,32 @@ export default function Accounts() {
                           <UserRound />
                           {t("accounts.skinEditor")}
                         </DropdownMenuItem>
+                        {account.lunexAccountId ? (
+                          <>
+                            <DropdownMenuItem onSelect={() => openEmail(account)}>
+                              <Mail />
+                              {t("accounts.lunexEmailAction")}
+                            </DropdownMenuItem>
+                            <DropdownMenuItem onSelect={() => openRename(account)}>
+                              <Pencil />
+                              {t("accounts.lunexRename")}
+                            </DropdownMenuItem>
+                            <DropdownMenuItem
+                              onSelect={() => void unlinkLunex(account)}
+                              disabled={busyId === account.id}
+                            >
+                              <LogOut />
+                              {t("accounts.lunexUnlink")}
+                            </DropdownMenuItem>
+                            <DropdownMenuItem
+                              destructive
+                              onSelect={() => openDelete(account)}
+                            >
+                              <Trash2 />
+                              {t("accounts.lunexDelete")}
+                            </DropdownMenuItem>
+                          </>
+                        ) : null}
                         {account.kind === "microsoft" ? (
                           <DropdownMenuItem
                             onSelect={() => void refresh(account)}
@@ -322,27 +485,36 @@ export default function Accounts() {
 
       <MicrosoftLoginDialog open={msOpen} onOpenChange={setMsOpen} />
 
-      <Dialog open={offlineOpen} onOpenChange={setOfflineOpen}>
+      <LunexAccountDialog
+        open={lunexOpen}
+        onOpenChange={setLunexOpen}
+        initialMode={lunexMode}
+        initialName={lunexName}
+      />
+
+      <Dialog
+        open={!!renameTarget}
+        onOpenChange={(openState) => !openState && setRenameTarget(null)}
+      >
         <DialogContent className="max-w-md">
           <DialogHeader>
-            <DialogTitle>{t("accounts.offlineTitle")}</DialogTitle>
-            <DialogDescription>{t("accounts.offlineDesc")}</DialogDescription>
+            <DialogTitle>{t("accounts.lunexRenameTitle")}</DialogTitle>
+            <DialogDescription>{t("accounts.lunexRenameDesc")}</DialogDescription>
           </DialogHeader>
           <div className="space-y-2">
-            <Label htmlFor="offline-name">{t("accounts.username")}</Label>
+            <Label htmlFor="lunex-rename">{t("accounts.username")}</Label>
             <Input
-              id="offline-name"
-              value={offlineName}
-              onChange={(event) => setOfflineName(event.target.value)}
-              placeholder={t("accounts.usernamePlaceholder")}
+              id="lunex-rename"
+              value={renameName}
+              onChange={(event) => setRenameName(event.target.value)}
               maxLength={16}
               onKeyDown={(event) => {
-                if (event.key === "Enter" && nickValid) void createOffline();
+                if (event.key === "Enter") void renameLunex();
               }}
             />
             <p
               className={
-                nickTouched && !nickValid
+                renameName.length > 0 && !NICK_RE.test(renameName.trim())
                   ? "text-[11px] text-destructive"
                   : "text-[11px] text-muted-foreground"
               }
@@ -351,15 +523,99 @@ export default function Accounts() {
             </p>
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setOfflineOpen(false)}>
+            <Button variant="outline" onClick={() => setRenameTarget(null)}>
               {t("common.cancel")}
             </Button>
             <Button
-              loading={offlineBusy}
-              disabled={!nickValid}
-              onClick={() => void createOffline()}
+              loading={renameBusy}
+              disabled={!NICK_RE.test(renameName.trim())}
+              onClick={() => void renameLunex()}
             >
-              {t("accounts.create")}
+              {t("common.save")}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={!!emailTarget}
+        onOpenChange={(openState) => !openState && setEmailTarget(null)}
+      >
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>{t("accounts.lunexEmailTitle")}</DialogTitle>
+            <DialogDescription>{t("accounts.lunexEmailDesc")}</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-2">
+            <Label htmlFor="lunex-email">{t("accounts.lunexEmail")}</Label>
+            <Input
+              id="lunex-email"
+              type="email"
+              value={emailValue}
+              onChange={(event) => setEmailValue(event.target.value)}
+              placeholder="you@example.com"
+              maxLength={254}
+              autoComplete="email"
+              onKeyDown={(event) => {
+                if (event.key === "Enter") void saveEmail();
+              }}
+            />
+            <p className="text-[11px] text-muted-foreground">
+              {t("accounts.lunexEmailHint")}
+            </p>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setEmailTarget(null)}>
+              {t("common.cancel")}
+            </Button>
+            <Button
+              loading={emailBusy}
+              disabled={!emailValid}
+              onClick={() => void saveEmail()}
+            >
+              {t("common.save")}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={!!deleteTarget}
+        onOpenChange={(openState) => !openState && setDeleteTarget(null)}
+      >
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>{t("accounts.lunexDeleteTitle")}</DialogTitle>
+            <DialogDescription>
+              {t("accounts.lunexDeleteDesc", { name: deleteTarget?.username ?? "" })}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-2">
+            <Label htmlFor="lunex-delete-password">
+              {t("accounts.lunexPassword")}
+            </Label>
+            <Input
+              id="lunex-delete-password"
+              type="password"
+              value={deletePassword}
+              onChange={(event) => setDeletePassword(event.target.value)}
+              autoComplete="current-password"
+              onKeyDown={(event) => {
+                if (event.key === "Enter") void deleteLunex();
+              }}
+            />
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setDeleteTarget(null)}>
+              {t("common.cancel")}
+            </Button>
+            <Button
+              variant="destructive"
+              loading={deleteBusy}
+              disabled={deletePassword.length < 8}
+              onClick={() => void deleteLunex()}
+            >
+              {t("common.delete")}
             </Button>
           </DialogFooter>
         </DialogContent>

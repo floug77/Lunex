@@ -98,38 +98,6 @@ pub async fn is_reachable(http: &reqwest::Client, url: &str) -> bool {
     }
 }
 
-fn token_path(paths: &Paths, username: &str) -> PathBuf {
-    paths
-        .root
-        .join("skins")
-        .join("tokens")
-        .join(format!("{}.token", username.to_ascii_lowercase()))
-}
-
-/// Per-install publication token. The server stores only its SHA-256 and uses it
-/// to prevent one player from overwriting another player's skin.
-pub fn token_for(paths: &Paths, username: &str) -> Result<String> {
-    let path = token_path(paths, username);
-    if let Ok(existing) = std::fs::read_to_string(&path) {
-        let trimmed = existing.trim();
-        if trimmed.len() >= 32 {
-            return Ok(trimmed.to_string());
-        }
-    }
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent)
-            .map_err(|e| AppError::io("Не удалось создать папку токенов скинов", e))?;
-    }
-    let token = format!(
-        "{}{}",
-        uuid::Uuid::new_v4().simple(),
-        uuid::Uuid::new_v4().simple()
-    );
-    std::fs::write(&path, &token)
-        .map_err(|e| AppError::io("Не удалось сохранить токен скина", e))?;
-    Ok(token)
-}
-
 fn marker_path(paths: &Paths, username: &str) -> PathBuf {
     paths
         .root
@@ -144,22 +112,19 @@ pub async fn publish_offline(
     paths: &Paths,
     url: &str,
     username: &str,
-    uuid: &str,
     model: &str,
     bytes: &[u8],
+    session: &str,
 ) -> Result<()> {
     use base64::Engine;
 
-    let token = token_for(paths, username)?;
     let payload = serde_json::json!({
-        "name": username,
-        "uuid": uuid,
         "model": if model == "slim" { "slim" } else { "default" },
-        "token": token,
         "image": base64::engine::general_purpose::STANDARD.encode(bytes),
     });
     let response = http
         .post(format!("{url}/api/skin"))
+        .bearer_auth(session)
         .json(&payload)
         .timeout(std::time::Duration::from_secs(30))
         .send()
@@ -192,11 +157,11 @@ pub async fn unpublish_offline(
     paths: &Paths,
     url: &str,
     username: &str,
+    session: &str,
 ) -> Result<()> {
-    let token = token_for(paths, username)?;
     let response = http
         .delete(format!("{url}/api/skin"))
-        .json(&serde_json::json!({ "name": username, "token": token }))
+        .bearer_auth(session)
         .timeout(std::time::Duration::from_secs(20))
         .send()
         .await
@@ -221,9 +186,9 @@ pub async fn ensure_published(
     paths: &Paths,
     url: &str,
     username: &str,
-    uuid: &str,
     model: &str,
     skin_file: &Path,
+    session: &str,
 ) -> Result<bool> {
     let bytes = match std::fs::read(skin_file) {
         Ok(bytes) => bytes,
@@ -236,8 +201,13 @@ pub async fn ensure_published(
             return Ok(false);
         }
     }
-    publish_offline(http, paths, url, username, uuid, model, &bytes).await?;
+    publish_offline(http, paths, url, username, model, &bytes, session).await?;
     Ok(true)
+}
+
+/// Forgets the last published hash, so the next launch republishes the skin.
+pub fn forget_published(paths: &Paths, username: &str) {
+    let _ = std::fs::remove_file(marker_path(paths, username));
 }
 
 /// True when the local skin content matches the last successfully published hash.

@@ -45,6 +45,54 @@ export interface AccountRecord {
   skinModel: string;
   createdAt: number;
   lastUsed: number;
+  lunexAccountId: string | null;
+}
+
+export interface LunexAccount {
+  id: string;
+  name: string;
+  uuid: string;
+  email: string | null;
+  emailVerified: boolean;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface LunexRegisterOutcome {
+  account: AccountRecord;
+  emailVerificationSent: boolean;
+}
+
+export interface LunexEmailOutcome {
+  account: LunexAccount;
+  emailVerificationSent: boolean;
+}
+
+export interface LunexSkin {
+  hash: string;
+  model: string;
+  updatedAt: number;
+  textureUrl: string;
+}
+
+export interface LunexAccountInfo {
+  account: LunexAccount;
+  skin: LunexSkin | null;
+}
+
+export interface GallerySkin {
+  id: string;
+  name: string;
+  uuid: string;
+  model: string;
+  hash: string;
+  textureUrl: string;
+  updatedAt: number;
+}
+
+export interface GalleryPage {
+  items: GallerySkin[];
+  nextCursor: string | null;
 }
 
 export interface LoaderInfo {

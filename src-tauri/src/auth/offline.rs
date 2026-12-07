@@ -76,5 +76,6 @@ pub fn create_offline_account(username: &str) -> Result<AccountRecord> {
         skin_model: "classic".into(),
         created_at: now,
         last_used: now,
+        lunex_account_id: None,
     })
 }

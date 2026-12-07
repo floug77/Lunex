@@ -14,6 +14,8 @@ pub struct AccountRecord {
     pub skin_model: String,
     pub created_at: i64,
     pub last_used: i64,
+    #[serde(default)]
+    pub lunex_account_id: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -70,14 +72,71 @@ fn init_schema(conn: &Connection) -> Result<()> {
         );
 
         CREATE INDEX IF NOT EXISTS idx_content_instance ON installed_content(instance_id);
+
+        CREATE TABLE IF NOT EXISTS meta (
+            key TEXT PRIMARY KEY,
+            value TEXT NOT NULL
+        );
         "#,
+    )?;
+
+    let has_lunex_column = {
+        let mut stmt = conn.prepare("PRAGMA table_info(accounts)")?;
+        let columns = stmt.query_map([], |row| row.get::<_, String>(1))?;
+        let mut found = false;
+        for column in columns {
+            if column?.eq_ignore_ascii_case("lunex_account_id") {
+                found = true;
+                break;
+            }
+        }
+        found
+    };
+    if !has_lunex_column {
+        conn.execute("ALTER TABLE accounts ADD COLUMN lunex_account_id TEXT", [])?;
+    }
+    Ok(())
+}
+
+pub fn get_meta(conn: &Connection, key: &str) -> Result<Option<String>> {
+    Ok(conn
+        .query_row(
+            "SELECT value FROM meta WHERE key = ?1",
+            params![key],
+            |row| row.get(0),
+        )
+        .optional()?)
+}
+
+pub fn set_meta(conn: &Connection, key: &str, value: &str) -> Result<()> {
+    conn.execute(
+        "INSERT INTO meta (key, value) VALUES (?1, ?2)
+         ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+        params![key, value],
     )?;
     Ok(())
 }
 
+/// Removes anonymous offline accounts from older Lunex versions. The operation
+/// runs once; later Lunex accounts are also stored as `offline` and must survive.
+pub fn purge_legacy_offline(conn: &Connection) -> Result<Vec<AccountRecord>> {
+    if get_meta(conn, "legacy_offline_purged")?.as_deref() == Some("1") {
+        return Ok(Vec::new());
+    }
+    let removed: Vec<AccountRecord> = list_accounts(conn)?
+        .into_iter()
+        .filter(|account| account.kind == "offline" && account.lunex_account_id.is_none())
+        .collect();
+    for account in &removed {
+        conn.execute("DELETE FROM accounts WHERE id = ?1", params![account.id])?;
+    }
+    set_meta(conn, "legacy_offline_purged", "1")?;
+    Ok(removed)
+}
+
 pub fn list_accounts(conn: &Connection) -> Result<Vec<AccountRecord>> {
     let mut stmt = conn.prepare(
-        "SELECT id, username, uuid, kind, skin_model, created_at, last_used
+        "SELECT id, username, uuid, kind, skin_model, created_at, last_used, lunex_account_id
          FROM accounts ORDER BY last_used DESC",
     )?;
     let rows = stmt.query_map([], |row| {
@@ -89,6 +148,7 @@ pub fn list_accounts(conn: &Connection) -> Result<Vec<AccountRecord>> {
             skin_model: row.get(4)?,
             created_at: row.get(5)?,
             last_used: row.get(6)?,
+            lunex_account_id: row.get(7)?,
         })
     })?;
     let mut result = Vec::new();
@@ -101,7 +161,7 @@ pub fn list_accounts(conn: &Connection) -> Result<Vec<AccountRecord>> {
 pub fn get_account(conn: &Connection, id: &str) -> Result<Option<AccountRecord>> {
     let account = conn
         .query_row(
-            "SELECT id, username, uuid, kind, skin_model, created_at, last_used
+            "SELECT id, username, uuid, kind, skin_model, created_at, last_used, lunex_account_id
              FROM accounts WHERE id = ?1",
             params![id],
             |row| {
@@ -113,6 +173,7 @@ pub fn get_account(conn: &Connection, id: &str) -> Result<Option<AccountRecord>>
                     skin_model: row.get(4)?,
                     created_at: row.get(5)?,
                     last_used: row.get(6)?,
+                    lunex_account_id: row.get(7)?,
                 })
             },
         )
@@ -122,14 +183,15 @@ pub fn get_account(conn: &Connection, id: &str) -> Result<Option<AccountRecord>>
 
 pub fn upsert_account(conn: &Connection, account: &AccountRecord) -> Result<()> {
     conn.execute(
-        "INSERT INTO accounts (id, username, uuid, kind, skin_model, created_at, last_used)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+        "INSERT INTO accounts (id, username, uuid, kind, skin_model, created_at, last_used, lunex_account_id)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
          ON CONFLICT(id) DO UPDATE SET
             username = excluded.username,
             uuid = excluded.uuid,
             kind = excluded.kind,
             skin_model = excluded.skin_model,
-            last_used = excluded.last_used",
+            last_used = excluded.last_used,
+            lunex_account_id = excluded.lunex_account_id",
         params![
             account.id,
             account.username,
@@ -138,6 +200,7 @@ pub fn upsert_account(conn: &Connection, account: &AccountRecord) -> Result<()> 
             account.skin_model,
             account.created_at,
             account.last_used,
+            account.lunex_account_id,
         ],
     )?;
     Ok(())

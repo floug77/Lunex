@@ -26,6 +26,7 @@ const ProjectPage = lazy(() => import("@/pages/ProjectPage"));
 const Accounts = lazy(() => import("@/pages/Accounts"));
 const Settings = lazy(() => import("@/pages/Settings"));
 const Onboarding = lazy(() => import("@/pages/Onboarding"));
+const LunexGate = lazy(() => import("@/pages/LunexGate"));
 
 function Splash() {
   return (
@@ -72,6 +73,7 @@ export default function App() {
   const ready = useAppStore((state) => state.ready);
   const error = useAppStore((state) => state.error);
   const settings = useAppStore((state) => state.settings);
+  const lunexGate = useAppStore((state) => state.lunexGate);
   const init = useAppStore((state) => state.init);
   const startPageApplied = useRef(false);
   const updateChecked = useRef(false);
@@ -237,6 +239,14 @@ export default function App() {
 
   if (!ready) return <Splash />;
   if (error && !settings) return <BootError message={error} />;
+  if (lunexGate === "checking") return <Splash />;
+  if (lunexGate === "required") {
+    return (
+      <Suspense fallback={<Splash />}>
+        <LunexGate />
+      </Suspense>
+    );
+  }
 
   if (settings && !settings.onboarded) {
     return (

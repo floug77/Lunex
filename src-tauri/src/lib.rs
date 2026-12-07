@@ -8,6 +8,7 @@ pub mod instances;
 pub mod java;
 pub mod loaders;
 pub mod logs;
+pub mod lunex_account;
 pub mod media;
 pub mod minecraft;
 pub mod process;
@@ -309,7 +310,19 @@ pub fn run() {
             commands::app::active_account,
 
             commands::auth::list_accounts,
-            commands::auth::create_offline_account,
+            commands::auth::lunex_register,
+            commands::auth::lunex_login,
+            commands::auth::lunex_gate_status,
+            commands::auth::lunex_forgot_password,
+            commands::auth::lunex_resend_verification,
+            commands::auth::lunex_set_email,
+            commands::auth::lunex_logout,
+            commands::auth::lunex_account_info,
+            commands::auth::lunex_rename,
+            commands::auth::lunex_delete_account,
+            commands::auth::lunex_sync_accounts,
+            commands::auth::lunex_gallery,
+            commands::auth::apply_gallery_skin,
             commands::auth::set_active_account,
             commands::auth::remove_account,
             commands::auth::ms_device_start,

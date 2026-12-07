@@ -22,11 +22,32 @@ pub struct AppState {
 
 impl AppState {
     pub fn initialize() -> Result<Self> {
-        let settings = Settings::load()?;
+        let mut settings = Settings::load()?;
         let root = settings.resolve_data_dir()?;
         let paths = Paths::new(root);
         paths.ensure()?;
         let connection = db::open(&paths.db_file())?;
+        let removed = db::purge_legacy_offline(&connection)?;
+        if !removed.is_empty() {
+            for account in &removed {
+                crate::lunex_account::delete_session(&paths, &account.id);
+                crate::skins_service::forget_published(&paths, &account.username);
+                let skin = paths
+                    .root
+                    .join("skins")
+                    .join(format!("{}.png", account.id.replace(':', "_")));
+                let _ = std::fs::remove_file(skin);
+            }
+            if settings
+                .active_account
+                .as_ref()
+                .map(|id| removed.iter().any(|account| &account.id == id))
+                .unwrap_or(false)
+            {
+                settings.active_account = None;
+                settings.save()?;
+            }
+        }
         let http = settings.build_http_client()?;
         tracing::info!("Папка данных: {}", paths.root.display());
         Ok(Self {
@@ -64,6 +85,16 @@ impl AppState {
         let new_paths = Paths::new(new_root);
         new_paths.ensure()?;
         let connection = db::open(&new_paths.db_file())?;
+        let removed = db::purge_legacy_offline(&connection)?;
+        for account in &removed {
+            crate::lunex_account::delete_session(&new_paths, &account.id);
+            crate::skins_service::forget_published(&new_paths, &account.username);
+            let skin = new_paths
+                .root
+                .join("skins")
+                .join(format!("{}.png", account.id.replace(':', "_")));
+            let _ = std::fs::remove_file(skin);
+        }
         *self.db.lock() = connection;
         *self.paths.write() = new_paths;
         Ok(())

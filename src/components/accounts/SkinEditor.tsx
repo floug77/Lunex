@@ -9,6 +9,7 @@ import {
   Download,
   History,
   ImagePlus,
+  KeyRound,
   Save,
   Search,
   Trash2,
@@ -38,7 +39,7 @@ import { clearImageCache } from "@/lib/useImage";
 import { offlineSkinPath } from "@/components/common/AccountAvatar";
 import { useAppStore } from "@/stores/app";
 import { cn } from "@/lib/utils";
-import type { AccountRecord, SkinLookup } from "@/types";
+import type { AccountRecord, GallerySkin, SkinLookup } from "@/types";
 
 interface Props {
   account: AccountRecord | null;
@@ -126,6 +127,10 @@ export function SkinEditor({ account, open, onOpenChange }: Props) {
   const [presets, setPresets] = useState<SkinPreset[]>([]);
   const [presetName, setPresetName] = useState("");
   const [exportBusy, setExportBusy] = useState(false);
+  const [gallery, setGallery] = useState<GallerySkin[]>([]);
+  const [galleryCursor, setGalleryCursor] = useState<string | null>(null);
+  const [galleryBusy, setGalleryBusy] = useState(false);
+  const [galleryError, setGalleryError] = useState(false);
 
   const skin = useQuery({
     queryKey: ["skin", account?.id],
@@ -178,6 +183,33 @@ export function SkinEditor({ account, open, onOpenChange }: Props) {
       viewer?.dispose();
     };
   }, [open, account, previewModel, previewSkin, t]);
+
+  useEffect(() => {
+    if (!open) return;
+    let cancelled = false;
+    setGalleryBusy(true);
+    setGalleryError(false);
+    api
+      .lunexGallery(null)
+      .then((page) => {
+        if (cancelled) return;
+        setGallery(page.items);
+        setGalleryCursor(page.nextCursor);
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setGallery([]);
+          setGalleryCursor(null);
+          setGalleryError(true);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setGalleryBusy(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [open]);
 
   async function findSkin() {
     if (!lookupName.trim()) return;
@@ -242,6 +274,42 @@ export function SkinEditor({ account, open, onOpenChange }: Props) {
       toastError(t, error);
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function applyGallery(item: GallerySkin) {
+    if (!account) return;
+    setBusy(true);
+    try {
+      const result = await api.applyGallerySkin(
+        account.id,
+        item.textureUrl,
+        item.model,
+      );
+      await skin.refetch();
+      await queryClient.invalidateQueries({ queryKey: ["accounts"] });
+      clearImageCache(offlineSkinPath(account));
+      setPreviewModel(item.model === "slim" ? "slim" : "classic");
+      toast.success(t("accounts.skinUpdated"));
+      toastApplied(result.applied, t);
+    } catch (error) {
+      toastError(t, error);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function loadMoreGallery() {
+    if (!galleryCursor || galleryBusy) return;
+    setGalleryBusy(true);
+    try {
+      const page = await api.lunexGallery(galleryCursor);
+      setGallery((current) => [...current, ...page.items]);
+      setGalleryCursor(page.nextCursor);
+    } catch (error) {
+      toastError(t, error);
+    } finally {
+      setGalleryBusy(false);
     }
   }
 
@@ -408,6 +476,12 @@ export function SkinEditor({ account, open, onOpenChange }: Props) {
                 <span>{data.lunexMessage}</span>
               </div>
             ) : null}
+            {lunexSkins && !account.lunexAccountId ? (
+              <div className="flex items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-700 dark:text-amber-300">
+                <KeyRound className="mt-0.5 h-4 w-4 shrink-0" />
+                <span>{t("accounts.lunexLinkHint")}</span>
+              </div>
+            ) : null}
           </div>
         ) : null}
 
@@ -520,6 +594,55 @@ export function SkinEditor({ account, open, onOpenChange }: Props) {
                   <p className="rounded-lg bg-muted/40 p-2.5 text-[11px] text-muted-foreground">
                     {t("accounts.offlineSkinDesc")}
                   </p>
+                ) : null}
+              </div>
+
+              <div className="space-y-2">
+                <Label>{t("accounts.gallery")}</Label>
+                {gallery.length === 0 ? (
+                  <p className="text-[11px] text-muted-foreground">
+                    {galleryBusy
+                      ? t("accounts.galleryLoading")
+                      : galleryError
+                        ? t("accounts.galleryUnavailable")
+                        : t("accounts.galleryEmpty")}
+                  </p>
+                ) : (
+                  <div className="grid grid-cols-4 gap-2">
+                    {gallery.map((item) => (
+                      <button
+                        key={`${item.id}:${item.hash}`}
+                        type="button"
+                        disabled={busy}
+                        onClick={() => void applyGallery(item)}
+                        title={`${item.name} · ${
+                          item.model === "slim" ? t("accounts.slim") : t("accounts.classic")
+                        }`}
+                        className="group relative aspect-square overflow-hidden rounded-lg border border-border/70 bg-muted/40 p-1 transition-colors hover:border-primary/50 hover:bg-accent disabled:opacity-60"
+                      >
+                        <img
+                          src={item.textureUrl}
+                          alt={item.name}
+                          className="h-full w-full object-contain [image-rendering:pixelated]"
+                          loading="lazy"
+                        />
+                        <span className="absolute inset-x-0 bottom-0 truncate bg-background/80 px-1 py-0.5 text-[10px] font-medium">
+                          {item.name}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+                {galleryCursor ? (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="w-full"
+                    loading={galleryBusy}
+                    onClick={() => void loadMoreGallery()}
+                  >
+                    {t("accounts.galleryMore")}
+                  </Button>
                 ) : null}
               </div>
 

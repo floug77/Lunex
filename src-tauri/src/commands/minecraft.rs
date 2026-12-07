@@ -265,18 +265,22 @@ async fn launch_internal(
         }
         if lunex_available {
             if let Some(url) = &lunex_service {
-                if let Err(error) = crate::skins_service::ensure_published(
-                    &state.client(),
-                    &paths,
-                    url,
-                    &session.account.username,
-                    &session.account.uuid,
-                    &session.account.skin_model,
-                    &skin_file,
-                )
-                .await
+                if let Some(lunex_session) =
+                    crate::lunex_account::load_session(&paths, &session.account.id)
                 {
-                    tracing::warn!("Публикация скина: {}", error.log_line());
+                    if let Err(error) = crate::skins_service::ensure_published(
+                        &state.client(),
+                        &paths,
+                        url,
+                        &session.account.username,
+                        &session.account.skin_model,
+                        &skin_file,
+                        &lunex_session,
+                    )
+                    .await
+                    {
+                        tracing::warn!("Публикация скина: {}", error.log_line());
+                    }
                 }
             }
         }

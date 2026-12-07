@@ -11,6 +11,13 @@ const CSL_SLUG: &str = "customskinloader";
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
+pub struct LunexRegisterOutcome {
+    pub account: AccountRecord,
+    pub email_verification_sent: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct LoginEvent {
     pub ok: bool,
     pub account: Option<AccountRecord>,
@@ -26,6 +33,57 @@ fn activate(state: &AppState, account_id: &str) -> Result<()> {
     state.apply_settings(settings)?;
     let connection = state.db.lock();
     db::touch_account(&connection, account_id)?;
+    Ok(())
+}
+
+/// Removes the local game profile that mirrors a Lunex account after the
+/// remote session or account is gone. Microsoft accounts are only unlinked.
+fn drop_local_lunex_profile(
+    state: &State<'_, AppState>,
+    account_id: &str,
+    remove_skin: bool,
+) -> Result<()> {
+    let removed = {
+        let connection = state.db.lock();
+        let account = db::get_account(&connection, account_id)?;
+        match account {
+            Some(account) if account.kind == "offline" => {
+                db::remove_account(&connection, account_id)?;
+                Some(account)
+            }
+            Some(mut account) => {
+                account.lunex_account_id = None;
+                db::upsert_account(&connection, &account)?;
+                None
+            }
+            None => None,
+        }
+    };
+    let paths = state.paths();
+    crate::lunex_account::delete_session(&paths, account_id);
+    crate::lunex_account::delete_launcher_session_if(&paths, account_id);
+    if let Some(account) = removed {
+        crate::skins_service::forget_published(&paths, &account.username);
+        if remove_skin {
+            let skin = paths
+                .root
+                .join("skins")
+                .join(format!("{}.png", account_id.replace(':', "_")));
+            let _ = std::fs::remove_file(skin);
+        }
+    }
+    let mut settings = state.settings();
+    if settings.active_account.as_deref() == Some(account_id) {
+        let next = {
+            let connection = state.db.lock();
+            db::list_accounts(&connection)?
+                .into_iter()
+                .next()
+                .map(|account| account.id)
+        };
+        settings.active_account = next;
+        state.apply_settings(settings)?;
+    }
     Ok(())
 }
 
@@ -73,28 +131,493 @@ pub fn list_accounts(state: State<'_, AppState>) -> Result<Vec<AccountRecord>> {
     Ok(accounts)
 }
 
+/// Creates or updates the local offline profile that represents a Lunex
+/// account. Lunex accounts are normal offline Minecraft accounts, but their
+/// nickname is owned by the server and cannot be created anonymously.
+fn ensure_lunex_account(
+    state: &State<'_, AppState>,
+    remote: &crate::lunex_account::LunexAccount,
+    token: &str,
+) -> Result<AccountRecord> {
+    let paths = state.paths();
+    let existing = {
+        let connection = state.db.lock();
+        db::list_accounts(&connection)?.into_iter().find(|account| {
+            account.lunex_account_id.as_deref() == Some(remote.id.as_str())
+                || (account.kind == "offline"
+                    && account.username.eq_ignore_ascii_case(&remote.name))
+        })
+    };
+    let mut account = match existing {
+        Some(account) => {
+            if !account.username.eq_ignore_ascii_case(&remote.name) {
+                crate::skins_service::forget_published(&paths, &account.username);
+            }
+            account
+        }
+        None => offline::create_offline_account(&remote.name)?,
+    };
+    account.username = remote.name.clone();
+    account.uuid = offline::normalize_uuid(&remote.uuid);
+    account.lunex_account_id = Some(remote.id.clone());
+    crate::lunex_account::save_session(&paths, &account.id, token)?;
+    {
+        let connection = state.db.lock();
+        db::upsert_account(&connection, &account)?;
+    }
+    let active_exists = match state.settings().active_account {
+        Some(active) => {
+            let connection = state.db.lock();
+            db::get_account(&connection, &active)?.is_some()
+        }
+        None => false,
+    };
+    if !active_exists {
+        activate(state, &account.id)?;
+    }
+    Ok(account)
+}
+
 #[tauri::command]
-pub fn create_offline_account(state: State<'_, AppState>, username: String) -> Result<AccountRecord> {
-    let account = offline::create_offline_account(&username)?;
+pub async fn lunex_register(
+    state: State<'_, AppState>,
+    name: String,
+    password: String,
+    email: Option<String>,
+) -> Result<LunexRegisterOutcome> {
+    offline::validate_username(&name)?;
+    let name = name.trim();
     {
         let connection = state.db.lock();
         let accounts = db::list_accounts(&connection)?;
         if accounts
             .iter()
-            .any(|existing| existing.kind == "offline" && existing.username.eq_ignore_ascii_case(&account.username))
+            .any(|existing| existing.username.eq_ignore_ascii_case(name))
         {
             return Err(AppError::new(
                 "account_exists",
-                "Оффлайн-аккаунт с таким ником уже добавлен",
+                "Аккаунт с таким ником уже добавлен. Войдите в него.",
             ));
         }
-        db::upsert_account(&connection, &account)?;
     }
+
     let settings = state.settings();
-    if settings.active_account.is_none() {
-        activate(&state, &account.id)?;
+    let url = crate::skins_service::service_url(&settings)
+        .ok_or_else(|| AppError::new("lunex_url", "Адрес сервиса Lunex не настроен"))?;
+    let auth = crate::lunex_account::register(
+        &state.client(),
+        &url,
+        name,
+        &password,
+        email.as_deref().filter(|value| !value.trim().is_empty()),
+    )
+    .await?;
+
+    let account = ensure_lunex_account(&state, &auth.account, &auth.token)?;
+    crate::lunex_account::save_launcher_session(&state.paths(), &auth.token, &auth.account)?;
+    Ok(LunexRegisterOutcome {
+        account,
+        email_verification_sent: auth.email_verification_sent,
+    })
+}
+
+#[tauri::command]
+pub async fn lunex_login(
+    state: State<'_, AppState>,
+    name: String,
+    password: String,
+) -> Result<AccountRecord> {
+    offline::validate_username(&name)?;
+    let name = name.trim();
+    let settings = state.settings();
+    let url = crate::skins_service::service_url(&settings)
+        .ok_or_else(|| AppError::new("lunex_url", "Адрес сервиса Lunex не настроен"))?;
+    let auth = crate::lunex_account::login(&state.client(), &url, name, &password).await?;
+
+    let account = ensure_lunex_account(&state, &auth.account, &auth.token)?;
+    crate::lunex_account::save_launcher_session(&state.paths(), &auth.token, &auth.account)?;
+    Ok(account)
+}
+
+/// Validates the launcher-wide Lunex session. The account list may contain
+/// Microsoft accounts, but the launcher itself requires a Lunex login.
+#[tauri::command]
+pub async fn lunex_gate_status(
+    state: State<'_, AppState>,
+) -> Result<Option<crate::lunex_account::LunexAccount>> {
+    let paths = state.paths();
+    let settings = state.settings();
+    let url = crate::skins_service::service_url(&settings);
+
+    if let Some(session) = crate::lunex_account::load_launcher_session(&paths) {
+        let local_exists = {
+            let connection = state.db.lock();
+            db::list_accounts(&connection)?.iter().any(|account| {
+                account.kind == "offline"
+                    && account.lunex_account_id.as_deref() == Some(session.account.id.as_str())
+            })
+        };
+        let Some(url) = url else {
+            return Ok(local_exists.then_some(session.account));
+        };
+        return match crate::lunex_account::info(&state.client(), &url, &session.token).await {
+            Ok(info) => {
+                ensure_lunex_account(&state, &info.account, &session.token)?;
+                crate::lunex_account::save_launcher_session(
+                    &paths,
+                    &session.token,
+                    &info.account,
+                )?;
+                Ok(Some(info.account))
+            }
+            Err(error)
+                if matches!(
+                    error.code.as_str(),
+                    "session_invalid" | "session_expired" | "account_required"
+                ) =>
+            {
+                crate::lunex_account::delete_launcher_session(&paths);
+                Ok(None)
+            }
+            Err(error) if local_exists => {
+                tracing::warn!("Проверка сессии Lunex: {}", error.log_line());
+                Ok(Some(session.account))
+            }
+            Err(error) => Err(error),
+        };
+    }
+
+    // Migration path for accounts created by 1.5.x: use an existing per-account
+    // token as the launcher session instead of forcing another login.
+    let accounts = {
+        let connection = state.db.lock();
+        db::list_accounts(&connection)?
+    };
+    for account in accounts.into_iter().filter(|account| {
+        account.kind == "offline" && account.lunex_account_id.is_some()
+    }) {
+        let Some(token) = crate::lunex_account::load_session(&paths, &account.id) else {
+            continue;
+        };
+        let Some(url) = url.as_deref() else {
+            continue;
+        };
+        if let Ok(info) = crate::lunex_account::info(&state.client(), url, &token).await {
+            ensure_lunex_account(&state, &info.account, &token)?;
+            crate::lunex_account::save_launcher_session(&paths, &token, &info.account)?;
+            return Ok(Some(info.account));
+        }
+    }
+    Ok(None)
+}
+
+#[tauri::command]
+pub async fn lunex_forgot_password(state: State<'_, AppState>, email: String) -> Result<()> {
+    let settings = state.settings();
+    let url = crate::skins_service::service_url(&settings)
+        .ok_or_else(|| AppError::new("lunex_url", "Адрес сервиса Lunex не настроен"))?;
+    crate::lunex_account::forgot_password(&state.client(), &url, email.trim()).await
+}
+
+#[tauri::command]
+pub async fn lunex_resend_verification(
+    state: State<'_, AppState>,
+    account_id: String,
+) -> Result<()> {
+    let paths = state.paths();
+    let token = crate::lunex_account::load_session(&paths, &account_id).ok_or_else(|| {
+        AppError::new(
+            "lunex_session",
+            "Сессия истекла. Войдите в аккаунт Lunex заново.",
+        )
+    })?;
+    let settings = state.settings();
+    let url = crate::skins_service::service_url(&settings)
+        .ok_or_else(|| AppError::new("lunex_url", "Адрес сервиса Lunex не настроен"))?;
+    crate::lunex_account::resend_verification(&state.client(), &url, &token).await
+}
+
+#[tauri::command]
+pub async fn lunex_set_email(
+    state: State<'_, AppState>,
+    account_id: String,
+    email: String,
+) -> Result<crate::lunex_account::LunexEmailOutcome> {
+    let email = email.trim();
+    if email.is_empty() {
+        return Err(AppError::new("invalid_email", "Укажите адрес почты."));
+    }
+    let paths = state.paths();
+    let token = crate::lunex_account::load_session(&paths, &account_id).ok_or_else(|| {
+        AppError::new(
+            "lunex_session",
+            "Сессия истекла. Войдите в аккаунт Lunex заново.",
+        )
+    })?;
+    let settings = state.settings();
+    let url = crate::skins_service::service_url(&settings)
+        .ok_or_else(|| AppError::new("lunex_url", "Адрес сервиса Lunex не настроен"))?;
+    let outcome =
+        crate::lunex_account::update_email(&state.client(), &url, &token, email).await?;
+    if let Some(session) = crate::lunex_account::load_launcher_session(&paths) {
+        if session.account.id == outcome.account.id {
+            crate::lunex_account::save_launcher_session(&paths, &token, &outcome.account)?;
+        }
+    }
+    Ok(outcome)
+}
+
+#[tauri::command]
+pub async fn lunex_logout(state: State<'_, AppState>, account_id: String) -> Result<()> {
+    let paths = state.paths();
+    let account = {
+        let connection = state.db.lock();
+        db::get_account(&connection, &account_id)?
+    };
+    if let Some(token) = crate::lunex_account::load_session(&paths, &account_id) {
+        let settings = state.settings();
+        if let Some(url) = crate::skins_service::service_url(&settings) {
+            if let Some(account) = &account {
+                if let Err(error) = crate::skins_service::unpublish_offline(
+                    &state.client(),
+                    &paths,
+                    &url,
+                    &account.username,
+                    &token,
+                )
+                .await
+                {
+                    tracing::warn!("Скин не убран из Lunex Skins: {}", error.log_line());
+                }
+                crate::skins_service::forget_published(&paths, &account.username);
+            }
+            if let Err(error) =
+                crate::lunex_account::logout(&state.client(), &url, &token).await
+            {
+                tracing::warn!("Выход из Lunex: {}", error.log_line());
+            }
+        }
+        crate::lunex_account::delete_session(&paths, &account_id);
+        crate::lunex_account::delete_launcher_session_if(&paths, &account_id);
+    }
+    drop_local_lunex_profile(&state, &account_id, false)?;
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn lunex_account_info(
+    state: State<'_, AppState>,
+    account_id: String,
+) -> Result<crate::lunex_account::LunexAccountInfo> {
+    let paths = state.paths();
+    let token = crate::lunex_account::load_session(&paths, &account_id).ok_or_else(|| {
+        AppError::new(
+            "lunex_session",
+            "Аккаунт Lunex не привязан или сессия истекла. Войдите заново.",
+        )
+    })?;
+    let settings = state.settings();
+    let url = crate::skins_service::service_url(&settings)
+        .ok_or_else(|| AppError::new("lunex_url", "Адрес сервиса Lunex не настроен"))?;
+    crate::lunex_account::info(&state.client(), &url, &token).await
+}
+
+#[tauri::command]
+pub async fn lunex_rename(
+    state: State<'_, AppState>,
+    account_id: String,
+    name: String,
+) -> Result<AccountRecord> {
+    offline::validate_username(&name)?;
+    let name = name.trim();
+    {
+        let connection = state.db.lock();
+        let accounts = db::list_accounts(&connection)?;
+        if accounts.iter().any(|account| {
+            account.id != account_id && account.username.eq_ignore_ascii_case(name)
+        }) {
+            return Err(AppError::new(
+                "account_exists",
+                "Аккаунт с таким ником уже добавлен",
+            ));
+        }
+    }
+    let paths = state.paths();
+    let token = crate::lunex_account::load_session(&paths, &account_id).ok_or_else(|| {
+        AppError::new(
+            "lunex_session",
+            "Аккаунт Lunex не привязан или сессия истекла. Войдите заново.",
+        )
+    })?;
+    let settings = state.settings();
+    let url = crate::skins_service::service_url(&settings)
+        .ok_or_else(|| AppError::new("lunex_url", "Адрес сервиса Lunex не настроен"))?;
+    let updated = crate::lunex_account::rename(&state.client(), &url, &token, name).await?;
+
+    let connection = state.db.lock();
+    let mut account = db::get_account(&connection, &account_id)?
+        .ok_or_else(|| AppError::not_found("Аккаунт не найден"))?;
+    let previous_name = account.username.clone();
+    account.username = updated.name.clone();
+    account.uuid = offline::normalize_uuid(&updated.uuid);
+    account.lunex_account_id = Some(updated.id.clone());
+    db::upsert_account(&connection, &account)?;
+    drop(connection);
+    if let Some(session) = crate::lunex_account::load_launcher_session(&paths) {
+        if session.account.id == updated.id {
+            crate::lunex_account::save_launcher_session(&paths, &token, &updated)?;
+        }
+    }
+    if !previous_name.eq_ignore_ascii_case(&account.username) {
+        crate::skins_service::forget_published(&paths, &previous_name);
+        crate::skins_service::forget_published(&paths, &account.username);
     }
     Ok(account)
+}
+
+#[tauri::command]
+pub async fn lunex_delete_account(
+    state: State<'_, AppState>,
+    account_id: String,
+    password: String,
+) -> Result<()> {
+    let paths = state.paths();
+    let token = crate::lunex_account::load_session(&paths, &account_id).ok_or_else(|| {
+        AppError::new(
+            "lunex_session",
+            "Аккаунт Lunex не привязан или сессия истекла. Войдите заново.",
+        )
+    })?;
+    let settings = state.settings();
+    let url = crate::skins_service::service_url(&settings)
+        .ok_or_else(|| AppError::new("lunex_url", "Адрес сервиса Lunex не настроен"))?;
+    crate::lunex_account::delete(&state.client(), &url, &token, &password).await?;
+    drop_local_lunex_profile(&state, &account_id, true)?;
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn lunex_sync_accounts(
+    state: State<'_, AppState>,
+) -> Result<Vec<AccountRecord>> {
+    let settings = state.settings();
+    let Some(url) = crate::skins_service::service_url(&settings) else {
+        let connection = state.db.lock();
+        return db::list_accounts(&connection);
+    };
+    let paths = state.paths();
+    let accounts = {
+        let connection = state.db.lock();
+        db::list_accounts(&connection)?
+    };
+    for account in accounts
+        .iter()
+        .filter(|account| account.kind == "offline" && account.lunex_account_id.is_some())
+    {
+        let Some(token) = crate::lunex_account::load_session(&paths, &account.id) else {
+            continue;
+        };
+        match crate::lunex_account::info(&state.client(), &url, &token).await {
+            Ok(info) => {
+                let uuid = offline::normalize_uuid(&info.account.uuid);
+                if account.username == info.account.name
+                    && account.uuid.eq_ignore_ascii_case(&uuid)
+                {
+                    continue;
+                }
+                let previous = account.username.clone();
+                let connection = state.db.lock();
+                if let Some(mut local) = db::get_account(&connection, &account.id)? {
+                    local.username = info.account.name.clone();
+                    local.uuid = uuid;
+                    local.lunex_account_id = Some(info.account.id.clone());
+                    db::upsert_account(&connection, &local)?;
+                    drop(connection);
+                    if let Some(session) = crate::lunex_account::load_launcher_session(&paths) {
+                        if session.account.id == info.account.id {
+                            crate::lunex_account::save_launcher_session(
+                                &paths,
+                                &token,
+                                &info.account,
+                            )?;
+                        }
+                    }
+                    crate::skins_service::forget_published(&paths, &previous);
+                    crate::skins_service::forget_published(&paths, &local.username);
+                }
+            }
+            Err(error)
+                if matches!(
+                    error.code.as_str(),
+                    "session_invalid" | "session_expired" | "account_required"
+                ) =>
+            {
+                crate::lunex_account::delete_session(&paths, &account.id);
+                crate::lunex_account::delete_launcher_session_if(&paths, &account.id);
+                drop_local_lunex_profile(&state, &account.id, false)?;
+            }
+            Err(error) => {
+                tracing::warn!("Синхронизация аккаунта Lunex: {}", error.log_line());
+            }
+        }
+    }
+    let connection = state.db.lock();
+    db::list_accounts(&connection)
+}
+
+#[tauri::command]
+pub async fn lunex_gallery(
+    state: State<'_, AppState>,
+    cursor: Option<String>,
+) -> Result<crate::lunex_account::GalleryPage> {
+    let settings = state.settings();
+    let url = crate::skins_service::service_url(&settings)
+        .ok_or_else(|| AppError::new("lunex_url", "Адрес сервиса Lunex не настроен"))?;
+    crate::lunex_account::gallery(&state.client(), &url, cursor.as_deref()).await
+}
+
+#[tauri::command]
+pub async fn apply_gallery_skin(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    account_id: String,
+    texture_url: String,
+    variant: String,
+) -> Result<SkinData> {
+    let settings = state.settings();
+    let url = crate::skins_service::service_url(&settings)
+        .ok_or_else(|| AppError::new("lunex_url", "Адрес сервиса Lunex не настроен"))?;
+    let prefix = format!("{}/textures/", url.trim_end_matches('/'));
+    if !texture_url.starts_with(&prefix) {
+        return Err(AppError::new(
+            "invalid_texture",
+            "Некорректная ссылка на скин из галереи",
+        ));
+    }
+    let response = state
+        .client()
+        .get(&texture_url)
+        .timeout(std::time::Duration::from_secs(20))
+        .send()
+        .await
+        .map_err(|e| AppError::http("Не удалось скачать скин из галереи", e))?;
+    if !response.status().is_success() {
+        return Err(AppError::new(
+            "invalid_texture",
+            format!("Галерея Lunex: HTTP {}", response.status()),
+        ));
+    }
+    let bytes = response
+        .bytes()
+        .await
+        .map_err(|e| AppError::http("Не удалось прочитать скин из галереи", e))?;
+    if bytes.is_empty() || bytes.len() > 128 * 1024 {
+        return Err(AppError::new(
+            "invalid_texture",
+            "Скин из галереи имеет недопустимый размер",
+        ));
+    }
+    apply_skin_bytes(&app, &state, &account_id, bytes.to_vec(), &variant).await
 }
 
 #[tauri::command]
@@ -340,21 +863,23 @@ async fn apply_skin_bytes(
             None
         };
         if let Some(url) = &lunex_url {
-            match crate::skins_service::publish_offline(
-                &state.client(),
-                &paths,
-                url,
-                &session.account.username,
-                &session.account.uuid,
-                variant,
-                &bytes,
-            )
-            .await
-            {
-                Ok(()) => lunex_published = true,
-                Err(error) => {
-                    tracing::warn!("Публикация скина в Lunex Skins: {}", error.log_line());
-                    lunex_message = Some(error.message);
+            if let Some(token) = crate::lunex_account::load_session(&paths, account_id) {
+                match crate::skins_service::publish_offline(
+                    &state.client(),
+                    &paths,
+                    url,
+                    &session.account.username,
+                    variant,
+                    &bytes,
+                    &token,
+                )
+                .await
+                {
+                    Ok(()) => lunex_published = true,
+                    Err(error) => {
+                        tracing::warn!("Публикация скина в Lunex Skins: {}", error.log_line());
+                        lunex_message = Some(error.message);
+                    }
                 }
             }
         }

@@ -965,7 +965,7 @@ export default function SettingsPage() {
           <CardTitle>{t("settings.about")}</CardTitle>
         </CardHeader>
         <CardContent className="grid gap-3 sm:grid-cols-2">
-          <Info label={t("settings.version")} value={`v${system?.version ?? "1.5.4"}`} />
+          <Info label={t("settings.version")} value={`v${system?.version ?? "1.6.0"}`} />
           <Info label={t("settings.os")} value={system?.os ?? "—"} />
           <Info label={t("settings.arch")} value={system?.arch ?? "—"} />
           <Info

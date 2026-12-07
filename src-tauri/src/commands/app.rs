@@ -95,7 +95,9 @@ fn sync_lunex_skins(state: &AppState, enabled: bool) {
         crate::state::db::list_accounts(&connection)
             .unwrap_or_default()
             .into_iter()
-            .filter(|account| account.kind == "offline")
+            .filter(|account| {
+                account.kind == "offline" && account.lunex_account_id.is_some()
+            })
             .collect::<Vec<_>>()
     };
     if accounts.is_empty() {
@@ -103,6 +105,9 @@ fn sync_lunex_skins(state: &AppState, enabled: bool) {
     }
     tauri::async_runtime::spawn(async move {
         for account in accounts {
+            let Some(session) = crate::lunex_account::load_session(&paths, &account.id) else {
+                continue;
+            };
             let result = if enabled {
                 let skin_file = crate::commands::auth::local_skin_file(&paths, &account.id);
                 crate::skins_service::ensure_published(
@@ -110,15 +115,21 @@ fn sync_lunex_skins(state: &AppState, enabled: bool) {
                     &paths,
                     &url,
                     &account.username,
-                    &account.uuid,
                     &account.skin_model,
                     &skin_file,
+                    &session,
                 )
                 .await
                 .map(|_| ())
             } else {
-                crate::skins_service::unpublish_offline(&client, &paths, &url, &account.username)
-                    .await
+                crate::skins_service::unpublish_offline(
+                    &client,
+                    &paths,
+                    &url,
+                    &account.username,
+                    &session,
+                )
+                .await
             };
             if let Err(error) = result {
                 tracing::warn!("Lunex Skins: {}", error.log_line());

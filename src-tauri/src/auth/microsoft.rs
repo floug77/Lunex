@@ -409,6 +409,7 @@ async fn complete_login(
         skin_model,
         created_at: now,
         last_used: now,
+        lunex_account_id: None,
     };
     let tokens = StoredTokens {
         access_token: access_token.to_string(),

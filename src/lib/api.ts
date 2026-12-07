@@ -8,6 +8,7 @@ import type {
   DownloadStatus,
   FileEntry,
   GameStatus,
+  GalleryPage,
   ImportCandidate,
   InstallOutcome,
   InstallResult,
@@ -15,6 +16,10 @@ import type {
   Instance,
   JavaInfo,
   LoaderVersion,
+  LunexAccount,
+  LunexAccountInfo,
+  LunexEmailOutcome,
+  LunexRegisterOutcome,
   MediaSnapshot,
   ModAnalysis,
   ModEntry,
@@ -81,8 +86,30 @@ export const api = {
   activeAccount: () => call<AccountRecord | null>("active_account"),
 
   listAccounts: () => call<AccountRecord[]>("list_accounts"),
-  createOfflineAccount: (username: string) =>
-    call<AccountRecord>("create_offline_account", { username }),
+  lunexRegister: (name: string, password: string, email?: string | null) =>
+    call<LunexRegisterOutcome>("lunex_register", { name, password, email }),
+  lunexLogin: (name: string, password: string) =>
+    call<AccountRecord>("lunex_login", { name, password }),
+  lunexGateStatus: () => call<LunexAccount | null>("lunex_gate_status"),
+  lunexForgotPassword: (email: string) =>
+    call<void>("lunex_forgot_password", { email }),
+  lunexResendVerification: (accountId: string) =>
+    call<void>("lunex_resend_verification", { accountId }),
+  lunexSetEmail: (accountId: string, email: string) =>
+    call<LunexEmailOutcome>("lunex_set_email", { accountId, email }),
+  lunexLogout: (accountId: string) =>
+    call<void>("lunex_logout", { accountId }),
+  lunexAccountInfo: (accountId: string) =>
+    call<LunexAccountInfo>("lunex_account_info", { accountId }),
+  lunexRename: (accountId: string, name: string) =>
+    call<AccountRecord>("lunex_rename", { accountId, name }),
+  lunexDeleteAccount: (accountId: string, password: string) =>
+    call<void>("lunex_delete_account", { accountId, password }),
+  lunexSyncAccounts: () => call<AccountRecord[]>("lunex_sync_accounts"),
+  lunexGallery: (cursor?: string | null) =>
+    call<GalleryPage>("lunex_gallery", { cursor }),
+  applyGallerySkin: (accountId: string, textureUrl: string, variant: string) =>
+    call<SkinData>("apply_gallery_skin", { accountId, textureUrl, variant }),
   setActiveAccount: (accountId: string) =>
     call<void>("set_active_account", { accountId }),
   removeAccount: (accountId: string) =>

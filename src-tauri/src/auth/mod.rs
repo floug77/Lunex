@@ -84,26 +84,46 @@ pub fn remove_account(state: &AppState, account_id: &str) -> Result<()> {
     if let Err(error) = storage::delete_tokens(account_id) {
         tracing::warn!("Не удалось удалить токены аккаунта: {}", error.log_line());
     }
+    let paths = state.paths();
     let removed = {
         let connection = state.db.lock();
         let account = db::get_account(&connection, account_id)?;
         db::remove_account(&connection, account_id)?;
         account
     };
-    if let Some(account) = removed.filter(|account| account.kind == "offline") {
-        let settings = state.settings();
-        if let Some(url) = crate::skins_service::service_url(&settings) {
-            let paths = state.paths();
-            let client = state.client();
-            tauri::async_runtime::spawn(async move {
-                if let Err(error) = crate::skins_service::unpublish_offline(
-                    &client, &paths, &url, &account.username,
-                )
-                .await
-                {
-                    tracing::warn!("Скин не убран из Lunex Skins: {}", error.log_line());
-                }
-            });
+    let session = crate::lunex_account::load_session(&paths, account_id);
+    crate::lunex_account::delete_session(&paths, account_id);
+    crate::lunex_account::delete_launcher_session_if(&paths, account_id);
+    if let Some(account) = removed {
+        crate::skins_service::forget_published(&paths, &account.username);
+        if account.kind == "offline" {
+            let skin = paths
+                .root
+                .join("skins")
+                .join(format!("{}.png", account.id.replace(':', "_")));
+            let _ = std::fs::remove_file(skin);
+        }
+        if account.kind == "offline" && account.lunex_account_id.is_some() {
+            let settings = state.settings();
+            if let Some(url) = crate::skins_service::service_url(&settings) {
+                let client = state.client();
+                tauri::async_runtime::spawn(async move {
+                    let Some(session) = session else {
+                        return;
+                    };
+                    if let Err(error) = crate::skins_service::unpublish_offline(
+                        &client,
+                        &paths,
+                        &url,
+                        &account.username,
+                        &session,
+                    )
+                    .await
+                    {
+                        tracing::warn!("Скин не убран из Lunex Skins: {}", error.log_line());
+                    }
+                });
+            }
         }
     }
     Ok(())
