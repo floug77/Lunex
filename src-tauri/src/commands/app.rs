@@ -85,9 +85,6 @@ pub fn save_settings(app: AppHandle, state: State<'_, AppState>, settings: Setti
 /// toggles Lunex Skins sharing. Errors are logged and never block settings.
 fn sync_lunex_skins(state: &AppState, enabled: bool) {
     let settings = state.settings();
-    let Some(url) = crate::skins_service::service_url(&settings) else {
-        return;
-    };
     let paths = state.paths();
     let client = state.client();
     let accounts = {
@@ -104,6 +101,9 @@ fn sync_lunex_skins(state: &AppState, enabled: bool) {
         return;
     }
     tauri::async_runtime::spawn(async move {
+        let Some(url) = crate::skins_service::resolve(&client, &settings).await else {
+            return;
+        };
         for account in accounts {
             let Some(session) = crate::lunex_account::load_session(&paths, &account.id) else {
                 continue;

@@ -378,19 +378,6 @@ export default function Accounts() {
                         </Button>
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="end" className="w-52">
-                        {!active ? (
-                          <DropdownMenuItem
-                            onSelect={() => void setActive(account)}
-                            disabled={busyId === account.id}
-                          >
-                            <Check />
-                            {t("accounts.setActive")}
-                          </DropdownMenuItem>
-                        ) : null}
-                        <DropdownMenuItem onSelect={() => setSkinAccount(account)}>
-                          <UserRound />
-                          {t("accounts.skinEditor")}
-                        </DropdownMenuItem>
                         {account.lunexAccountId ? (
                           <>
                             <DropdownMenuItem onSelect={() => openEmail(account)}>
@@ -426,14 +413,18 @@ export default function Accounts() {
                             {t("accounts.refresh")}
                           </DropdownMenuItem>
                         ) : null}
-                        <DropdownMenuSeparator />
-                        <DropdownMenuItem
-                          destructive
-                          onSelect={() => setRemoveTarget(account)}
-                        >
-                          <Trash2 />
-                          {t("accounts.remove")}
-                        </DropdownMenuItem>
+                        {!account.lunexAccountId ? (
+                          <>
+                            <DropdownMenuSeparator />
+                            <DropdownMenuItem
+                              destructive
+                              onSelect={() => setRemoveTarget(account)}
+                            >
+                              <Trash2 />
+                              {t("accounts.remove")}
+                            </DropdownMenuItem>
+                          </>
+                        ) : null}
                       </DropdownMenuContent>
                     </DropdownMenu>
                   </div>
@@ -465,16 +456,6 @@ export default function Accounts() {
                     >
                       {t("accounts.skin")}
                     </Button>
-                    {account.kind === "microsoft" ? (
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        onClick={() => void refresh(account)}
-                        loading={busyId === account.id}
-                      >
-                        <RefreshCw className="h-3.5 w-3.5" />
-                      </Button>
-                    ) : null}
                   </div>
                 </CardContent>
               </Card>

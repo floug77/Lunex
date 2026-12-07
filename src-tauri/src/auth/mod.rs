@@ -105,9 +105,12 @@ pub fn remove_account(state: &AppState, account_id: &str) -> Result<()> {
         }
         if account.kind == "offline" && account.lunex_account_id.is_some() {
             let settings = state.settings();
-            if let Some(url) = crate::skins_service::service_url(&settings) {
-                let client = state.client();
+            let client = state.client();
+            {
                 tauri::async_runtime::spawn(async move {
+                    let Some(url) = crate::skins_service::resolve(&client, &settings).await else {
+                        return;
+                    };
                     let Some(session) = session else {
                         return;
                     };

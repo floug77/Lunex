@@ -201,9 +201,14 @@ pub async fn lunex_register(
         }
     }
 
-    let settings = state.settings();
-    let url = crate::skins_service::service_url(&settings)
-        .ok_or_else(|| AppError::new("lunex_url", "Адрес сервиса Lunex не настроен"))?;
+    let url = crate::skins_service::resolve(&state.client(), &state.settings())
+        .await
+        .ok_or_else(|| {
+            AppError::new(
+                "service_unreachable",
+                "Сервис Lunex недоступен: ни один адрес не отвечает. Проверьте сеть или VPN.",
+            )
+        })?;
     let auth = crate::lunex_account::register(
         &state.client(),
         &url,
@@ -229,9 +234,14 @@ pub async fn lunex_login(
 ) -> Result<AccountRecord> {
     offline::validate_username(&name)?;
     let name = name.trim();
-    let settings = state.settings();
-    let url = crate::skins_service::service_url(&settings)
-        .ok_or_else(|| AppError::new("lunex_url", "Адрес сервиса Lunex не настроен"))?;
+    let url = crate::skins_service::resolve(&state.client(), &state.settings())
+        .await
+        .ok_or_else(|| {
+            AppError::new(
+                "service_unreachable",
+                "Сервис Lunex недоступен: ни один адрес не отвечает. Проверьте сеть или VPN.",
+            )
+        })?;
     let auth = crate::lunex_account::login(&state.client(), &url, name, &password).await?;
 
     let account = ensure_lunex_account(&state, &auth.account, &auth.token)?;
@@ -246,8 +256,7 @@ pub async fn lunex_gate_status(
     state: State<'_, AppState>,
 ) -> Result<Option<crate::lunex_account::LunexAccount>> {
     let paths = state.paths();
-    let settings = state.settings();
-    let url = crate::skins_service::service_url(&settings);
+    let url = crate::skins_service::resolve(&state.client(), &state.settings()).await;
 
     if let Some(session) = crate::lunex_account::load_launcher_session(&paths) {
         let local_exists = {
@@ -257,10 +266,10 @@ pub async fn lunex_gate_status(
                     && account.lunex_account_id.as_deref() == Some(session.account.id.as_str())
             })
         };
-        let Some(url) = url else {
+        let Some(url) = url.as_deref() else {
             return Ok(local_exists.then_some(session.account));
         };
-        return match crate::lunex_account::info(&state.client(), &url, &session.token).await {
+        return match crate::lunex_account::info(&state.client(), url, &session.token).await {
             Ok(info) => {
                 ensure_lunex_account(&state, &info.account, &session.token)?;
                 crate::lunex_account::save_launcher_session(
@@ -313,9 +322,14 @@ pub async fn lunex_gate_status(
 
 #[tauri::command]
 pub async fn lunex_forgot_password(state: State<'_, AppState>, email: String) -> Result<()> {
-    let settings = state.settings();
-    let url = crate::skins_service::service_url(&settings)
-        .ok_or_else(|| AppError::new("lunex_url", "Адрес сервиса Lunex не настроен"))?;
+    let url = crate::skins_service::resolve(&state.client(), &state.settings())
+        .await
+        .ok_or_else(|| {
+            AppError::new(
+                "service_unreachable",
+                "Сервис Lunex недоступен: ни один адрес не отвечает. Проверьте сеть или VPN.",
+            )
+        })?;
     crate::lunex_account::forgot_password(&state.client(), &url, email.trim()).await
 }
 
@@ -331,9 +345,14 @@ pub async fn lunex_resend_verification(
             "Сессия истекла. Войдите в аккаунт Lunex заново.",
         )
     })?;
-    let settings = state.settings();
-    let url = crate::skins_service::service_url(&settings)
-        .ok_or_else(|| AppError::new("lunex_url", "Адрес сервиса Lunex не настроен"))?;
+    let url = crate::skins_service::resolve(&state.client(), &state.settings())
+        .await
+        .ok_or_else(|| {
+            AppError::new(
+                "service_unreachable",
+                "Сервис Lunex недоступен: ни один адрес не отвечает. Проверьте сеть или VPN.",
+            )
+        })?;
     crate::lunex_account::resend_verification(&state.client(), &url, &token).await
 }
 
@@ -354,9 +373,14 @@ pub async fn lunex_set_email(
             "Сессия истекла. Войдите в аккаунт Lunex заново.",
         )
     })?;
-    let settings = state.settings();
-    let url = crate::skins_service::service_url(&settings)
-        .ok_or_else(|| AppError::new("lunex_url", "Адрес сервиса Lunex не настроен"))?;
+    let url = crate::skins_service::resolve(&state.client(), &state.settings())
+        .await
+        .ok_or_else(|| {
+            AppError::new(
+                "service_unreachable",
+                "Сервис Lunex недоступен: ни один адрес не отвечает. Проверьте сеть или VPN.",
+            )
+        })?;
     let outcome =
         crate::lunex_account::update_email(&state.client(), &url, &token, email).await?;
     if let Some(session) = crate::lunex_account::load_launcher_session(&paths) {
@@ -375,8 +399,8 @@ pub async fn lunex_logout(state: State<'_, AppState>, account_id: String) -> Res
         db::get_account(&connection, &account_id)?
     };
     if let Some(token) = crate::lunex_account::load_session(&paths, &account_id) {
-        let settings = state.settings();
-        if let Some(url) = crate::skins_service::service_url(&settings) {
+        if let Some(url) = crate::skins_service::resolve(&state.client(), &state.settings()).await
+        {
             if let Some(account) = &account {
                 if let Err(error) = crate::skins_service::unpublish_offline(
                     &state.client(),
@@ -416,9 +440,14 @@ pub async fn lunex_account_info(
             "Аккаунт Lunex не привязан или сессия истекла. Войдите заново.",
         )
     })?;
-    let settings = state.settings();
-    let url = crate::skins_service::service_url(&settings)
-        .ok_or_else(|| AppError::new("lunex_url", "Адрес сервиса Lunex не настроен"))?;
+    let url = crate::skins_service::resolve(&state.client(), &state.settings())
+        .await
+        .ok_or_else(|| {
+            AppError::new(
+                "service_unreachable",
+                "Сервис Lunex недоступен: ни один адрес не отвечает. Проверьте сеть или VPN.",
+            )
+        })?;
     crate::lunex_account::info(&state.client(), &url, &token).await
 }
 
@@ -449,9 +478,14 @@ pub async fn lunex_rename(
             "Аккаунт Lunex не привязан или сессия истекла. Войдите заново.",
         )
     })?;
-    let settings = state.settings();
-    let url = crate::skins_service::service_url(&settings)
-        .ok_or_else(|| AppError::new("lunex_url", "Адрес сервиса Lunex не настроен"))?;
+    let url = crate::skins_service::resolve(&state.client(), &state.settings())
+        .await
+        .ok_or_else(|| {
+            AppError::new(
+                "service_unreachable",
+                "Сервис Lunex недоступен: ни один адрес не отвечает. Проверьте сеть или VPN.",
+            )
+        })?;
     let updated = crate::lunex_account::rename(&state.client(), &url, &token, name).await?;
 
     let connection = state.db.lock();
@@ -488,9 +522,14 @@ pub async fn lunex_delete_account(
             "Аккаунт Lunex не привязан или сессия истекла. Войдите заново.",
         )
     })?;
-    let settings = state.settings();
-    let url = crate::skins_service::service_url(&settings)
-        .ok_or_else(|| AppError::new("lunex_url", "Адрес сервиса Lunex не настроен"))?;
+    let url = crate::skins_service::resolve(&state.client(), &state.settings())
+        .await
+        .ok_or_else(|| {
+            AppError::new(
+                "service_unreachable",
+                "Сервис Lunex недоступен: ни один адрес не отвечает. Проверьте сеть или VPN.",
+            )
+        })?;
     crate::lunex_account::delete(&state.client(), &url, &token, &password).await?;
     drop_local_lunex_profile(&state, &account_id, true)?;
     Ok(())
@@ -500,8 +539,7 @@ pub async fn lunex_delete_account(
 pub async fn lunex_sync_accounts(
     state: State<'_, AppState>,
 ) -> Result<Vec<AccountRecord>> {
-    let settings = state.settings();
-    let Some(url) = crate::skins_service::service_url(&settings) else {
+    let Some(url) = crate::skins_service::resolve(&state.client(), &state.settings()).await else {
         let connection = state.db.lock();
         return db::list_accounts(&connection);
     };
@@ -570,9 +608,14 @@ pub async fn lunex_gallery(
     state: State<'_, AppState>,
     cursor: Option<String>,
 ) -> Result<crate::lunex_account::GalleryPage> {
-    let settings = state.settings();
-    let url = crate::skins_service::service_url(&settings)
-        .ok_or_else(|| AppError::new("lunex_url", "Адрес сервиса Lunex не настроен"))?;
+    let url = crate::skins_service::resolve(&state.client(), &state.settings())
+        .await
+        .ok_or_else(|| {
+            AppError::new(
+                "service_unreachable",
+                "Сервис Lunex недоступен: ни один адрес не отвечает. Проверьте сеть или VPN.",
+            )
+        })?;
     crate::lunex_account::gallery(&state.client(), &url, cursor.as_deref()).await
 }
 
@@ -584,9 +627,14 @@ pub async fn apply_gallery_skin(
     texture_url: String,
     variant: String,
 ) -> Result<SkinData> {
-    let settings = state.settings();
-    let url = crate::skins_service::service_url(&settings)
-        .ok_or_else(|| AppError::new("lunex_url", "Адрес сервиса Lunex не настроен"))?;
+    let url = crate::skins_service::resolve(&state.client(), &state.settings())
+        .await
+        .ok_or_else(|| {
+            AppError::new(
+                "service_unreachable",
+                "Сервис Lunex недоступен: ни один адрес не отвечает. Проверьте сеть или VPN.",
+            )
+        })?;
     let prefix = format!("{}/textures/", url.trim_end_matches('/'));
     if !texture_url.starts_with(&prefix) {
         return Err(AppError::new(
@@ -858,7 +906,7 @@ async fn apply_skin_bytes(
     if session.account.kind == "offline" {
         let settings = state.settings();
         let lunex_url = if settings.lunex_skins {
-            crate::skins_service::service_url(&settings)
+            crate::skins_service::resolve(&state.client(), &settings).await
         } else {
             None
         };

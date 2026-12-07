@@ -1,11 +1,28 @@
 use crate::error::{AppError, Result};
 use crate::state::paths::Paths;
 use crate::state::settings::Settings;
+use once_cell::sync::Lazy;
+use parking_lot::Mutex;
 use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 
 /// Default public skin service. Can be overridden in settings (`skinServiceUrl`).
 pub const DEFAULT_SKIN_SERVICE: &str = "https://lunex-skins.floug77.workers.dev";
+
+/// Cloudflare answers HTTPS on these ports too. Some providers block
+/// `*.workers.dev:443`, so the launcher probes them as a fallback.
+const FALLBACK_PORTS: [u16; 5] = [2053, 2083, 2087, 2096, 8443];
+const PROBE_TIMEOUT: Duration = Duration::from_secs(3);
+const RESOLVE_TTL: Duration = Duration::from_secs(5 * 60);
+
+struct ResolvedEndpoint {
+    base: String,
+    url: String,
+    checked_at: Instant,
+}
+
+static RESOLVED: Lazy<Mutex<Option<ResolvedEndpoint>>> = Lazy::new(|| Mutex::new(None));
 
 const AUTHLIB_VERSION: &str = "1.2.8";
 const AUTHLIB_URL: &str =
@@ -25,6 +42,79 @@ pub fn service_url(settings: &Settings) -> Option<String> {
     } else {
         Some(trimmed.to_string())
     }
+}
+
+fn fallback_url(base: &str, port: u16) -> Option<String> {
+    let mut url = reqwest::Url::parse(base).ok()?;
+    if url.scheme() != "https" || url.port().is_some() {
+        return None;
+    }
+    url.set_port(Some(port)).ok()?;
+    Some(url.as_str().trim_end_matches('/').to_string())
+}
+
+async fn probe(http: &reqwest::Client, url: String) -> bool {
+    // Any HTTP answer means the host is reachable; a custom service may not
+    // implement /health, so a 404 still proves that TCP and TLS work.
+    http.get(format!("{url}/health"))
+        .timeout(PROBE_TIMEOUT)
+        .send()
+        .await
+        .is_ok()
+}
+
+/// Picks a reachable endpoint for the skin service.
+///
+/// The configured host is tried on 443 and on Cloudflare's alternative HTTPS
+/// ports at the same time, so a blocked port does not turn into a long network
+/// timeout. The winner is cached in memory for a few minutes.
+pub async fn resolve(http: &reqwest::Client, settings: &Settings) -> Option<String> {
+    let base = service_url(settings).unwrap_or_else(|| DEFAULT_SKIN_SERVICE.to_string());
+    {
+        let cached = RESOLVED.lock();
+        if let Some(entry) = cached.as_ref() {
+            if entry.base == base && entry.checked_at.elapsed() < RESOLVE_TTL {
+                return Some(entry.url.clone());
+            }
+        }
+    }
+
+    let mut candidates = vec![base.clone()];
+    for port in FALLBACK_PORTS {
+        if let Some(url) = fallback_url(&base, port) {
+            if !candidates.contains(&url) {
+                candidates.push(url);
+            }
+        }
+    }
+
+    use futures::StreamExt;
+    let mut pending = futures::stream::FuturesUnordered::new();
+    for url in candidates {
+        pending.push(async move {
+            let reachable = probe(http, url.clone()).await;
+            (url, reachable)
+        });
+    }
+
+    let mut resolved: Option<String> = None;
+    while let Some((url, reachable)) = pending.next().await {
+        if reachable {
+            resolved = Some(url);
+            break;
+        }
+    }
+    if let Some(url) = resolved.as_ref() {
+        if url != &base {
+            tracing::info!("Сервис Lunex доступен через {url}");
+        }
+        *RESOLVED.lock() = Some(ResolvedEndpoint {
+            base,
+            url: url.clone(),
+            checked_at: Instant::now(),
+        });
+    }
+    resolved
 }
 
 fn agent_path(paths: &Paths) -> PathBuf {

@@ -228,7 +228,7 @@ async fn launch_internal(
     let mut skin_agent: Option<crate::minecraft::launch::SkinAgent> = None;
 
     if is_offline && settings.lunex_skins {
-        if let Some(url) = crate::skins_service::service_url(&settings) {
+        if let Some(url) = crate::skins_service::resolve(&state.client(), &settings).await {
             lunex_service = Some(url.clone());
             if crate::skins_service::is_reachable(&state.client(), &url).await {
                 lunex_available = true;

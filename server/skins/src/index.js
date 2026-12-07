@@ -198,6 +198,10 @@ async function route(request, env) {
 }
 
 async function profile(request, env, rawUuid) {
+  const cache = caches.default;
+  const cached = await cache.match(request);
+  if (cached) return cached;
+
   const uuid = rawUuid.replace(/-/g, "").toLowerCase();
   const raw = await env.SKINS.get(`profile:${uuid}`);
   if (!raw) {
@@ -220,7 +224,7 @@ async function profile(request, env, rawUuid) {
     new TextEncoder().encode(JSON.stringify(textures)),
   );
   const signature = await signValue(value, env);
-  return json(
+  const response = json(
     {
       id: uuid,
       name: record.name,
@@ -229,6 +233,8 @@ async function profile(request, env, rawUuid) {
     200,
     { "Cache-Control": "public, max-age=30" },
   );
+  await cache.put(request, response.clone());
+  return response;
 }
 
 /**
@@ -420,6 +426,10 @@ async function texture(request, env, hash) {
 }
 
 async function cslSkin(request, env, name) {
+  const cache = caches.default;
+  const cached = await cache.match(request);
+  if (cached) return cached;
+
   const uuid = await env.SKINS.get(`name:${name.toLowerCase()}`);
   if (!uuid) {
     return json({ error: "not_found", errorMessage: "Skin not found" }, 404);
@@ -430,7 +440,7 @@ async function cslSkin(request, env, name) {
   }
   const record = JSON.parse(raw);
   const origin = new URL(request.url).origin;
-  return json(
+  const response = json(
     {
       skin: `${origin}/textures/${record.hash}`,
       model: record.model === "slim" ? "slim" : "default",
@@ -438,6 +448,8 @@ async function cslSkin(request, env, name) {
     200,
     { "Cache-Control": "public, max-age=60" },
   );
+  await cache.put(request, response.clone());
+  return response;
 }
 
 /* -------------------------------- Accounts -------------------------------- */
@@ -578,18 +590,14 @@ async function verifyPassword(password, stored) {
 async function allowAttempt(env, key, limit, windowMs) {
   const now = Date.now();
   const resetAt = now + windowMs;
-  await env.DB.prepare(
+  const row = await env.DB.prepare(
     `INSERT INTO rate_limits (key, count, reset_at) VALUES (?1, 1, ?2)
      ON CONFLICT(key) DO UPDATE SET
        count = CASE WHEN reset_at <= ?3 THEN 1 ELSE count + 1 END,
-       reset_at = CASE WHEN reset_at <= ?3 THEN ?2 ELSE reset_at END`,
+       reset_at = CASE WHEN reset_at <= ?3 THEN ?2 ELSE reset_at END
+     RETURNING count`,
   )
     .bind(key, resetAt, now)
-    .run();
-  const row = await env.DB.prepare(
-    "SELECT count FROM rate_limits WHERE key = ?1",
-  )
-    .bind(key)
     .first();
   return Number(row?.count || 0) <= limit;
 }
@@ -598,15 +606,13 @@ async function createSession(env, accountId) {
   const token = randomToken();
   const tokenHash = await sha256Hex(new TextEncoder().encode(token));
   const now = Date.now();
-  await env.DB.prepare(
-    `INSERT INTO sessions (token_hash, account_id, created_at, expires_at)
-     VALUES (?1, ?2, ?3, ?4)`,
-  )
-    .bind(tokenHash, accountId, now, now + SESSION_TTL_MS)
-    .run();
-  await env.DB.prepare("DELETE FROM sessions WHERE expires_at < ?1")
-    .bind(now)
-    .run();
+  await env.DB.batch([
+    env.DB.prepare(
+      `INSERT INTO sessions (token_hash, account_id, created_at, expires_at)
+       VALUES (?1, ?2, ?3, ?4)`,
+    ).bind(tokenHash, accountId, now, now + SESSION_TTL_MS),
+    env.DB.prepare("DELETE FROM sessions WHERE expires_at < ?1").bind(now),
+  ]);
   return token;
 }
 
@@ -686,7 +692,7 @@ async function accountCheck(request, env) {
   return json(
     { name, registered: !!row },
     200,
-    { "Cache-Control": "no-store" },
+    { "Cache-Control": "public, max-age=10" },
   );
 }
 

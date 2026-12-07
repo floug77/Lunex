@@ -13,7 +13,8 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Segmented } from "@/components/ui/segmented";
+import { SmoothHeight } from "@/components/common/SmoothHeight";
 import { api } from "@/lib/api";
 import { toastError } from "@/lib/errors";
 import { useAppStore } from "@/stores/app";
@@ -94,22 +95,22 @@ export function LunexAccountDialog({
           <DialogDescription>{t("accounts.lunexDesc")}</DialogDescription>
         </DialogHeader>
 
-        <Tabs
+        <Segmented
           value={mode}
-          onValueChange={(value) => setMode(value === "register" ? "register" : "login")}
-        >
-          <TabsList className="w-full">
-            <TabsTrigger value="login" className="flex-1">
-              <LogIn className="h-4 w-4" />
-              {t("accounts.lunexLoginTab")}
-            </TabsTrigger>
-            <TabsTrigger value="register" className="flex-1">
-              <UserPlus className="h-4 w-4" />
-              {t("accounts.lunexRegisterTab")}
-            </TabsTrigger>
-          </TabsList>
+          onChange={setMode}
+          disabled={busy}
+          className="w-full"
+          options={[
+            { value: "login", label: t("accounts.lunexLoginTab"), icon: LogIn },
+            { value: "register", label: t("accounts.lunexRegisterTab"), icon: UserPlus },
+          ]}
+        />
 
-          <TabsContent value={mode} className="space-y-3">
+        <SmoothHeight>
+          <div
+            key={mode}
+            className="animate-in fade-in-0 slide-in-from-bottom-1 space-y-3 pt-3 duration-200"
+          >
             <div className="space-y-2">
               <Label htmlFor="lunex-name">{t("accounts.username")}</Label>
               <Input
@@ -157,7 +158,7 @@ export function LunexAccountDialog({
             </div>
 
             {mode === "register" ? (
-              <div className="space-y-2">
+              <div className="animate-in fade-in-0 slide-in-from-top-1 space-y-2 duration-200">
                 <Label htmlFor="lunex-email">{t("accounts.lunexEmail")}</Label>
                 <Input
                   id="lunex-email"
@@ -173,15 +174,19 @@ export function LunexAccountDialog({
                 </p>
               </div>
             ) : null}
-          </TabsContent>
-        </Tabs>
+          </div>
+        </SmoothHeight>
 
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             {t("common.cancel")}
           </Button>
           <Button loading={busy} disabled={!canSubmit} onClick={() => void submit()}>
-            {mode === "register" ? t("accounts.lunexRegister") : t("accounts.lunexLogin")}
+            <span key={mode} className="animate-in fade-in-0 duration-200">
+              {mode === "register"
+                ? t("accounts.lunexRegister")
+                : t("accounts.lunexLogin")}
+            </span>
           </Button>
         </DialogFooter>
       </DialogContent>
