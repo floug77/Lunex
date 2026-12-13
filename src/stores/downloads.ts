@@ -54,8 +54,20 @@ export const useDownloadsStore = create<DownloadsStore>()((set) => ({
       };
     }),
 
-  setTask: (task) =>
-    set((state) => ({ tasks: { ...state.tasks, [task.id]: task } })),
+  setTask: (task) => {
+    set((state) => ({ tasks: { ...state.tasks, [task.id]: task } }));
+    if (task.progress >= 1) {
+      window.setTimeout(() => {
+        set((state) => {
+          const current = state.tasks[task.id];
+          if (!current || current.progress < 1) return {};
+          const tasks = { ...state.tasks };
+          delete tasks[task.id];
+          return { tasks };
+        });
+      }, 4000);
+    }
+  },
 
   dropTask: (id) =>
     set((state) => {

@@ -1,4 +1,5 @@
 pub mod auth;
+pub mod backup;
 pub mod commands;
 pub mod content;
 pub mod discord;
@@ -303,6 +304,8 @@ pub fn run() {
             commands::app::save_text_file,
             commands::app::save_data_url,
             commands::app::export_diagnostics,
+            commands::app::export_launcher_backup,
+            commands::app::import_launcher_backup,
             commands::app::clear_cache,
             commands::app::check_integrity,
             commands::app::check_app_update,
@@ -310,6 +313,8 @@ pub fn run() {
             commands::app::active_account,
 
             commands::auth::list_accounts,
+            commands::auth::create_offline_account,
+            commands::auth::rename_offline_account,
             commands::auth::lunex_register,
             commands::auth::lunex_login,
             commands::auth::lunex_gate_status,
@@ -337,6 +342,9 @@ pub fn run() {
 
             commands::java::list_java,
             commands::java::download_java,
+            commands::java::list_runtime_java,
+            commands::java::delete_runtime_java,
+            commands::java::verify_runtime_java,
 
             commands::downloads::cancel_downloads,
             commands::downloads::cancel_download,
@@ -348,6 +356,7 @@ pub fn run() {
             commands::instances::update_instance,
             commands::instances::delete_instance,
             commands::instances::copy_instance,
+            commands::instances::instances_disk_usage,
             commands::instances::rename_instance,
             commands::instances::open_instance_folder,
             commands::instances::set_instance_icon,
@@ -363,6 +372,7 @@ pub fn run() {
             commands::instances::check_mod_updates,
             commands::instances::update_mod,
             commands::instances::update_all_mods,
+            commands::instances::update_all_mods_everywhere,
             commands::instances::list_packs,
             commands::instances::toggle_pack,
             commands::instances::delete_pack,

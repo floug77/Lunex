@@ -144,12 +144,13 @@ pub async fn launch_instance(
     state: State<'_, AppState>,
     instance_id: String,
     quick_join: Option<String>,
+    safe_mode: Option<bool>,
 ) -> Result<u32> {
     let target = quick_join
         .map(|value| value.trim().to_string())
         .filter(|value| !value.is_empty())
         .map(|value| instances::servers::split_address(&value));
-    launch_internal(app, state.inner(), instance_id, target).await
+    launch_internal(app, state.inner(), instance_id, target, safe_mode.unwrap_or(false)).await
 }
 
 #[tauri::command]
@@ -173,7 +174,7 @@ pub async fn quick_join(
             instances::servers::split_address(&server.ip)
         }
     };
-    launch_internal(app, state.inner(), instance_id, Some(target)).await
+    launch_internal(app, state.inner(), instance_id, Some(target), false).await
 }
 
 async fn launch_internal(
@@ -181,6 +182,7 @@ async fn launch_internal(
     state: &AppState,
     instance_id: String,
     quick_join: Option<(String, u16)>,
+    safe_mode: bool,
 ) -> Result<u32> {
     if state.game.is_running() {
         let current = state.game.current_instance().unwrap_or_default();
@@ -194,6 +196,7 @@ async fn launch_internal(
     let settings = state.settings();
     let instance = instances::load_instance(&paths, &instance_id)?;
     let game_dir = instance.game_dir(&paths);
+    crate::minecraft::launch::recover_safe_mode(&game_dir);
     instances::ensure_layout(&paths, &instance.id)?;
 
     if let Err(error) = crate::minecraft::options::prepare_options(&game_dir, &settings.language) {
@@ -388,7 +391,7 @@ async fn launch_internal(
 
     let memory_max = instance.settings.memory_max_mb.max(512);
     let memory_min = instance.settings.memory_min_mb.min(memory_max);
-    let request = LaunchRequest {
+    let mut request = LaunchRequest {
         instance_id: instance.id.clone(),
         instance_name: instance.name.clone(),
         instance_dir: instance.dir(&paths),
@@ -407,9 +410,23 @@ async fn launch_internal(
         auth,
         logging_file,
         skin_agent,
+        restore_dirs: Vec::new(),
     };
 
-    let pid = launch_game(app.clone(), state, &paths, &resolved, request).await?;
+    let mut restore_dirs = Vec::new();
+    if safe_mode {
+        restore_dirs = crate::minecraft::launch::enable_safe_mode(&game_dir);
+        tracing::info!("Безопасный запуск: отключено папок {}", restore_dirs.len());
+    }
+    request.restore_dirs = restore_dirs.clone();
+
+    let pid = match launch_game(app.clone(), state, &paths, &resolved, request).await {
+        Ok(pid) => pid,
+        Err(error) => {
+            crate::minecraft::launch::restore_safe_mode(&restore_dirs);
+            return Err(error);
+        }
+    };
 
     if let Some(window) = app.get_webview_window("main") {
         if settings.close_on_launch {

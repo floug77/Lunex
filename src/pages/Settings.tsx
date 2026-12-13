@@ -18,6 +18,7 @@ import {
   Palette,
   RefreshCw,
   Save,
+  Search,
   ShieldCheck,
   SlidersHorizontal,
   Sun,
@@ -114,6 +115,19 @@ const MEDIA_POSITIONS = [
   { value: "off", key: "settings.musicPosition.off" },
 ] as const;
 
+const SETTINGS_SECTIONS = [
+  { id: "appearance", key: "settings.appearance" },
+  { id: "behavior", key: "settings.behavior" },
+  { id: "media", key: "settings.media" },
+  { id: "data", key: "settings.data" },
+  { id: "memory", key: "settings.memory" },
+  { id: "java", key: "settings.java" },
+  { id: "downloads", key: "settings.downloads" },
+  { id: "api", key: "settings.api" },
+  { id: "maintenance", key: "settings.maintenance" },
+  { id: "about", key: "settings.about" },
+] as const;
+
 export default function SettingsPage() {
   const { t } = useTranslation();
   const settings = useAppStore((state) => state.settings);
@@ -131,6 +145,9 @@ export default function SettingsPage() {
   const [updateInfo, setUpdateInfo] = useState<UpdateInfo | null>(null);
   const [updateBusy, setUpdateBusy] = useState(false);
   const [diagnosticsBusy, setDiagnosticsBusy] = useState(false);
+  const [settingsQuery, setSettingsQuery] = useState("");
+  const [backupBusy, setBackupBusy] = useState(false);
+  const [restoreBusy, setRestoreBusy] = useState(false);
 
   const maxAllowed = useMemo(
     () => Math.max(2048, Math.floor((system?.totalMemoryMb ?? 8192) / 512) * 512),
@@ -141,6 +158,12 @@ export default function SettingsPage() {
     queryKey: ["java-list"],
     queryFn: api.listJava,
     staleTime: 60_000,
+  });
+
+  const runtimeJava = useQuery({
+    queryKey: ["runtime-java"],
+    queryFn: api.listRuntimeJava,
+    staleTime: 30_000,
   });
 
   const keyring = useQuery({
@@ -293,6 +316,7 @@ export default function SettingsPage() {
     try {
       await api.downloadJava(major);
       await javaList.refetch();
+      await runtimeJava.refetch();
       toast.success(t("settings.javaDownloaded"));
     } catch (error) {
       toastError(t, error);
@@ -301,8 +325,72 @@ export default function SettingsPage() {
     }
   }
 
+  async function deleteJava(major: number) {
+    try {
+      await api.deleteRuntimeJava(major);
+      await runtimeJava.refetch();
+      toast.success(t("settings.javaDeleted"));
+    } catch (error) {
+      toastError(t, error);
+    }
+  }
+
+  async function verifyJava(major: number) {
+    try {
+      const info = await api.verifyRuntimeJava(major);
+      await runtimeJava.refetch();
+      if (info) toast.success(`Java ${info.major} (${info.vendor}) · ${info.version}`);
+      else toast.error(t("settings.javaBroken"));
+    } catch (error) {
+      toastError(t, error);
+    }
+  }
+
+  async function exportBackup() {
+    if (!isTauri()) return;
+    try {
+      const destination = await saveDialog({
+        defaultPath: `lunex-backup-${new Date()
+          .toISOString()
+          .slice(0, 10)}.zip`,
+        filters: [{ name: "ZIP", extensions: ["zip"] }],
+      });
+      if (!destination) return;
+      setBackupBusy(true);
+      await api.exportLauncherBackup(destination);
+      toast.success(t("settings.backupSaved"));
+    } catch (error) {
+      toastError(t, error);
+    } finally {
+      setBackupBusy(false);
+    }
+  }
+
+  async function importBackup() {
+    if (!isTauri()) return;
+    try {
+      const picked = await open({
+        multiple: false,
+        filters: [{ name: "ZIP", extensions: ["zip"] }],
+      });
+      if (typeof picked !== "string") return;
+      setRestoreBusy(true);
+      await api.importLauncherBackup(picked);
+      toast.success(t("settings.backupRestored"));
+    } catch (error) {
+      toastError(t, error);
+    } finally {
+      setRestoreBusy(false);
+    }
+  }
+
+  const filteredSections = SETTINGS_SECTIONS.filter((section) => {
+    const label = t(section.key).toLowerCase();
+    return label.includes(settingsQuery.trim().toLowerCase());
+  });
+
   return (
-    <div className="mx-auto w-full max-w-[1100px] space-y-4 px-6 pb-10 pt-5">
+    <div className="mx-auto w-full max-w-[1240px] px-6 pb-10 pt-5">
       <PageHeader
         title={t("settings.title")}
         description={t("settings.subtitle")}
@@ -314,7 +402,44 @@ export default function SettingsPage() {
         }
       />
 
-      <Card>
+      <div className="mt-4 grid gap-4 lg:grid-cols-[212px_minmax(0,1fr)]">
+        <aside className="hidden lg:block">
+          <div className="sticky top-4 space-y-3">
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-3.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                value={settingsQuery}
+                onChange={(event) => setSettingsQuery(event.target.value)}
+                placeholder={t("settings.search")}
+                className="pl-9"
+              />
+            </div>
+            <nav className="space-y-1">
+              {filteredSections.map((section) => (
+                <button
+                  key={section.id}
+                  type="button"
+                  onClick={() =>
+                    document
+                      .getElementById(`settings-${section.id}`)
+                      ?.scrollIntoView({ behavior: "smooth", block: "start" })
+                  }
+                  className="block w-full truncate rounded-xl px-3 py-2 text-left text-[13px] font-semibold text-muted-foreground transition-colors hover:bg-surface-high hover:text-foreground"
+                >
+                  {t(section.key)}
+                </button>
+              ))}
+              {filteredSections.length === 0 ? (
+                <p className="px-3 py-2 text-xs text-muted-foreground">
+                  {t("settings.searchEmpty")}
+                </p>
+              ) : null}
+            </nav>
+          </div>
+        </aside>
+
+        <div className="min-w-0 space-y-4">
+      <Card id="settings-appearance">
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <Palette className="h-4 w-4 text-primary" />
@@ -510,7 +635,7 @@ export default function SettingsPage() {
         </CardContent>
       </Card>
 
-      <Card>
+      <Card id="settings-behavior">
         <CardHeader>
           <CardTitle>{t("settings.behavior")}</CardTitle>
         </CardHeader>
@@ -536,12 +661,6 @@ export default function SettingsPage() {
             checked={form.autoUpdateLauncher}
             onChange={(checked) => void commit({ autoUpdateLauncher: checked })}
           />
-          <ToggleRow
-            label={t("settings.lunexSkins")}
-            description={t("settings.lunexSkinsHint")}
-            checked={form.lunexSkins}
-            onChange={(checked) => void commit({ lunexSkins: checked })}
-          />
           <div className="space-y-2">
             <Label>{t("settings.updateChannel")}</Label>
             <Segmented
@@ -564,7 +683,7 @@ export default function SettingsPage() {
         </CardContent>
       </Card>
 
-      <Card>
+      <Card id="settings-media">
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <Music2 className="h-4 w-4 text-primary" />
@@ -592,7 +711,7 @@ export default function SettingsPage() {
         </CardContent>
       </Card>
 
-      <Card>
+      <Card id="settings-data">
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <HardDrive className="h-4 w-4 text-primary" />
@@ -635,7 +754,7 @@ export default function SettingsPage() {
         </CardContent>
       </Card>
 
-      <Card>
+      <Card id="settings-memory">
         <CardHeader>
           <CardTitle>{t("settings.memory")}</CardTitle>
         </CardHeader>
@@ -677,7 +796,7 @@ export default function SettingsPage() {
         </CardContent>
       </Card>
 
-      <Card>
+      <Card id="settings-java">
         <CardHeader>
           <CardTitle>{t("settings.java")}</CardTitle>
         </CardHeader>
@@ -747,10 +866,72 @@ export default function SettingsPage() {
               </div>
             )}
           </div>
+
+          <div className="space-y-2">
+            <div className="flex items-center justify-between">
+              <Label>{t("settings.javaManaged")}</Label>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => void runtimeJava.refetch()}
+              >
+                <RefreshCw className="h-3.5 w-3.5" />
+                {t("common.refresh")}
+              </Button>
+            </div>
+            {runtimeJava.isPending ? (
+              <p className="text-xs text-muted-foreground">{t("common.loading")}</p>
+            ) : (runtimeJava.data?.length ?? 0) === 0 ? (
+              <p className="text-xs text-muted-foreground">
+                {t("settings.javaManagedEmpty")}
+              </p>
+            ) : (
+              <div className="space-y-1">
+                {runtimeJava.data!.map((java) => (
+                  <div
+                    key={java.major}
+                    className="flex flex-wrap items-center gap-2 rounded-2xl bg-surface-low p-2.5 text-xs"
+                  >
+                    <Badge variant="secondary">Java {java.major}</Badge>
+                    <span className="text-[11px] text-muted-foreground">
+                      {formatBytes(java.bytes)}
+                    </span>
+                    {java.valid ? (
+                      <span className="text-[11px] text-muted-foreground">
+                        {java.version} · {java.vendor}
+                      </span>
+                    ) : (
+                      <span className="text-[11px] font-semibold text-destructive">
+                        {t("settings.javaBroken")}
+                      </span>
+                    )}
+                    <div className="ml-auto flex gap-1.5">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => void verifyJava(java.major)}
+                      >
+                        <ShieldCheck className="h-3 w-3" />
+                        {t("settings.javaVerify")}
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="icon-sm"
+                        onClick={() => void deleteJava(java.major)}
+                        title={t("settings.javaDelete")}
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </Button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
         </CardContent>
       </Card>
 
-      <Card>
+      <Card id="settings-downloads">
         <CardHeader>
           <CardTitle>{t("settings.downloads")}</CardTitle>
         </CardHeader>
@@ -807,7 +988,7 @@ export default function SettingsPage() {
         </CardContent>
       </Card>
 
-      <Card>
+      <Card id="settings-api">
         <CardHeader>
           <CardTitle>{t("settings.api")}</CardTitle>
         </CardHeader>
@@ -848,7 +1029,7 @@ export default function SettingsPage() {
         </CardContent>
       </Card>
 
-      <Card>
+      <Card id="settings-maintenance">
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <Wrench className="h-4 w-4 text-primary" />
@@ -879,7 +1060,28 @@ export default function SettingsPage() {
               <Download className="h-3.5 w-3.5" />
               {t("settings.exportDiagnostics")}
             </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              loading={backupBusy}
+              onClick={() => void exportBackup()}
+            >
+              <HardDrive className="h-3.5 w-3.5" />
+              {t("settings.backupExport")}
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              loading={restoreBusy}
+              onClick={() => void importBackup()}
+            >
+              <FolderOpen className="h-3.5 w-3.5" />
+              {t("settings.backupImport")}
+            </Button>
           </div>
+          <p className="text-[11px] text-muted-foreground">
+            {t("settings.backupHint")}
+          </p>
 
           {integrity ? (
             <div className="rounded-2xl bg-surface-low p-3 text-xs">
@@ -948,7 +1150,7 @@ export default function SettingsPage() {
         </CardContent>
       </Card>
 
-      <Card>
+      <Card id="settings-about">
         <CardHeader>
           <CardTitle>{t("settings.about")}</CardTitle>
         </CardHeader>
@@ -985,6 +1187,8 @@ export default function SettingsPage() {
           <Save className="h-4 w-4" />
           {t("settings.save")}
         </Button>
+      </div>
+        </div>
       </div>
 
       {saving ? (

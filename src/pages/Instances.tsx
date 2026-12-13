@@ -38,6 +38,7 @@ import { CreateInstanceDialog } from "@/components/instance/CreateInstanceDialog
 import { ImportDialog } from "@/components/instance/ImportDialog";
 import { api, isTauri } from "@/lib/api";
 import { toastError } from "@/lib/errors";
+import { formatBytes } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { useAppStore } from "@/stores/app";
 import { useGameStore } from "@/stores/game";
@@ -103,6 +104,8 @@ export default function Instances() {
   const [copyTarget, setCopyTarget] = useState<Instance | null>(null);
   const [busy, setBusy] = useState(false);
   const [launchingId, setLaunchingId] = useState<string | null>(null);
+  const [usage, setUsage] = useState<Record<string, number>>({});
+  const [updatingAll, setUpdatingAll] = useState(false);
   const [preflight, setPreflight] = useState<{
     instance: Instance;
     analysis: ModAnalysis;
@@ -116,6 +119,23 @@ export default function Instances() {
     next.delete("create");
     setSearchParams(next, { replace: true });
   }, [searchParams, setSearchParams]);
+
+  useEffect(() => {
+    if (!isTauri()) return;
+    let alive = true;
+    void api
+      .instancesDiskUsage()
+      .then((items) => {
+        if (!alive) return;
+        setUsage(
+          Object.fromEntries(items.map((item) => [item.instanceId, item.bytes])),
+        );
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [instances.length]);
 
   useEffect(() => {
     try {
@@ -171,6 +191,10 @@ export default function Instances() {
   }, [instances, query, group, sort, order, hiddenIds]);
 
   const visibleCount = instances.filter((item) => !hiddenIds.has(item.id)).length;
+  const totalBytes = useMemo(
+    () => Object.values(usage).reduce((sum, bytes) => sum + bytes, 0),
+    [usage],
+  );
 
   async function play(instance: Instance, force = false) {
     setLaunchingId(instance.id);
@@ -205,6 +229,27 @@ export default function Instances() {
       await api.stopGame();
     } catch (error) {
       toastError(t, error);
+    }
+  }
+
+  async function updateEverything() {
+    setUpdatingAll(true);
+    try {
+      const report = await api.updateAllModsEverywhere();
+      if (report.updated === 0 && report.errors.length > 0) {
+        toast.error(report.errors[0]);
+      } else {
+        toast.success(
+          t("instances.updateAllDone", {
+            count: report.updated,
+            instances: report.instances,
+          }),
+        );
+      }
+    } catch (error) {
+      toastError(t, error);
+    } finally {
+      setUpdatingAll(false);
     }
   }
 
@@ -374,6 +419,16 @@ export default function Instances() {
             >
               <RefreshCw className="h-4 w-4" />
             </Button>
+            <Button
+              variant="outline"
+              loading={updatingAll}
+              onClick={() => void updateEverything()}
+              disabled={instances.length === 0}
+              title={t("instances.updateAllHint")}
+            >
+              <RefreshCw className="h-4 w-4" />
+              {t("instances.updateAll")}
+            </Button>
             <Button variant="outline" onClick={() => setImportOpen(true)}>
               <Upload className="h-4 w-4" />
               {t("instances.import")}
@@ -455,6 +510,11 @@ export default function Instances() {
               {t("instances.dragHint")}
             </span>
           ) : null}
+          {totalBytes > 0 ? (
+            <span className="text-[11px] font-medium opacity-70">
+              {t("instances.diskTotal", { size: formatBytes(totalBytes) })}
+            </span>
+          ) : null}
         </div>
       ) : null}
 
@@ -501,6 +561,7 @@ export default function Instances() {
                 instance={instance}
                 compact={view === "compact"}
                 showDragHandle={filtered.length > 1}
+                sizeBytes={usage[instance.id]}
                 running={running && runningId === instance.id}
                 onPlay={(item) => void play(item)}
                 onStop={() => void stop()}

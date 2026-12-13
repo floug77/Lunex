@@ -26,7 +26,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { InstanceIcon } from "@/components/common/InstanceIcon";
-import { formatPlaytime, loaderLabel, relativeTime } from "@/lib/format";
+import { formatBytes, formatPlaytime, loaderLabel, relativeTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { Instance } from "@/types";
 
@@ -35,6 +35,7 @@ interface InstanceCardProps {
   running?: boolean;
   compact?: boolean;
   showDragHandle?: boolean;
+  sizeBytes?: number;
   onPlay: (instance: Instance) => void;
   onStop?: () => void;
   onCopy?: (instance: Instance) => void;
@@ -59,6 +60,7 @@ export function InstanceCard({
   running,
   compact,
   showDragHandle,
+  sizeBytes,
   onPlay,
   onStop,
   onCopy,
@@ -294,6 +296,7 @@ export function InstanceCard({
             {instance.lastPlayed
               ? relativeTime(instance.lastPlayed)
               : t("common.never")}
+            {sizeBytes ? ` · ${formatBytes(sizeBytes)}` : ""}
           </p>
         </div>
         <div className="flex shrink-0 items-center gap-1.5">
@@ -377,6 +380,7 @@ export function InstanceCard({
           {t("detail.playtime")}: {formatPlaytime(instance.playTimeSecs)}
         </span>
         <span className="shrink-0">
+          {sizeBytes ? `${formatBytes(sizeBytes)} · ` : ""}
           {instance.lastPlayed
             ? relativeTime(instance.lastPlayed)
             : t("common.never")}

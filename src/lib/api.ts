@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import type {
   AccountRecord,
+  BackupResult,
   Bootstrap,
   Cape,
   CrashReport,
@@ -8,18 +9,15 @@ import type {
   DownloadStatus,
   FileEntry,
   GameStatus,
-  GalleryPage,
+  GlobalUpdateReport,
   ImportCandidate,
   InstallOutcome,
   InstallResult,
   IntegrityReport,
   Instance,
+  InstanceUsage,
   JavaInfo,
   LoaderVersion,
-  LunexAccount,
-  LunexAccountInfo,
-  LunexEmailOutcome,
-  LunexRegisterOutcome,
   MediaSnapshot,
   ModAnalysis,
   ModEntry,
@@ -29,6 +27,7 @@ import type {
   PackEntry,
   ProjectDetail,
   ProjectVersion,
+  RuntimeJava,
   SearchQuery,
   SearchResult,
   ServerEntry,
@@ -78,6 +77,10 @@ export const api = {
     call<string>("save_data_url", { destination, dataUrl }),
   exportDiagnostics: (destination: string) =>
     call<string>("export_diagnostics", { destination }),
+  exportLauncherBackup: (destination: string) =>
+    call<BackupResult>("export_launcher_backup", { destination }),
+  importLauncherBackup: (source: string) =>
+    call<void>("import_launcher_backup", { source }),
   clearCache: () => call<number>("clear_cache"),
   checkIntegrity: (instanceId?: string) =>
     call<IntegrityReport>("check_integrity", { instanceId }),
@@ -86,30 +89,10 @@ export const api = {
   activeAccount: () => call<AccountRecord | null>("active_account"),
 
   listAccounts: () => call<AccountRecord[]>("list_accounts"),
-  lunexRegister: (name: string, password: string, email?: string | null) =>
-    call<LunexRegisterOutcome>("lunex_register", { name, password, email }),
-  lunexLogin: (name: string, password: string) =>
-    call<AccountRecord>("lunex_login", { name, password }),
-  lunexGateStatus: () => call<LunexAccount | null>("lunex_gate_status"),
-  lunexForgotPassword: (email: string) =>
-    call<void>("lunex_forgot_password", { email }),
-  lunexResendVerification: (accountId: string) =>
-    call<void>("lunex_resend_verification", { accountId }),
-  lunexSetEmail: (accountId: string, email: string) =>
-    call<LunexEmailOutcome>("lunex_set_email", { accountId, email }),
-  lunexLogout: (accountId: string) =>
-    call<void>("lunex_logout", { accountId }),
-  lunexAccountInfo: (accountId: string) =>
-    call<LunexAccountInfo>("lunex_account_info", { accountId }),
-  lunexRename: (accountId: string, name: string) =>
-    call<AccountRecord>("lunex_rename", { accountId, name }),
-  lunexDeleteAccount: (accountId: string, password: string) =>
-    call<void>("lunex_delete_account", { accountId, password }),
-  lunexSyncAccounts: () => call<AccountRecord[]>("lunex_sync_accounts"),
-  lunexGallery: (cursor?: string | null) =>
-    call<GalleryPage>("lunex_gallery", { cursor }),
-  applyGallerySkin: (accountId: string, textureUrl: string, variant: string) =>
-    call<SkinData>("apply_gallery_skin", { accountId, textureUrl, variant }),
+  createOfflineAccount: (username: string) =>
+    call<AccountRecord>("create_offline_account", { username }),
+  renameOfflineAccount: (accountId: string, username: string) =>
+    call<AccountRecord>("rename_offline_account", { accountId, username }),
   setActiveAccount: (accountId: string) =>
     call<void>("set_active_account", { accountId }),
   removeAccount: (accountId: string) =>
@@ -133,6 +116,11 @@ export const api = {
 
   listJava: () => call<JavaInfo[]>("list_java"),
   downloadJava: (major: number) => call<string>("download_java", { major }),
+  listRuntimeJava: () => call<RuntimeJava[]>("list_runtime_java"),
+  deleteRuntimeJava: (major: number) =>
+    call<void>("delete_runtime_java", { major }),
+  verifyRuntimeJava: (major: number) =>
+    call<JavaInfo | null>("verify_runtime_java", { major }),
 
   cancelDownloads: () => call<void>("cancel_downloads"),
   cancelDownload: (jobId: string) => call<void>("cancel_download", { jobId }),
@@ -157,6 +145,7 @@ export const api = {
     call<Instance>("copy_instance", { instanceId, newName }),
   renameInstance: (instanceId: string, newName: string) =>
     call<Instance>("rename_instance", { instanceId, newName }),
+  instancesDiskUsage: () => call<InstanceUsage[]>("instances_disk_usage"),
   openInstanceFolder: (instanceId: string) =>
     call<void>("open_instance_folder", { instanceId }),
   setInstanceIcon: (instanceId: string, sourcePath: string) =>
@@ -186,6 +175,8 @@ export const api = {
     call<void>("update_mod", { instanceId, update }),
   updateAllMods: (instanceId: string) =>
     call<string[]>("update_all_mods", { instanceId }),
+  updateAllModsEverywhere: () =>
+    call<GlobalUpdateReport>("update_all_mods_everywhere"),
   listPacks: (instanceId: string, kind: string) =>
     call<PackEntry[]>("list_packs", { instanceId, kind }),
   togglePack: (instanceId: string, kind: string, fileName: string, enabled: boolean) =>
@@ -247,8 +238,8 @@ export const api = {
     call<InstallResult>("install_game_version", { versionId, instanceId }),
   getLoaderVersions: (kind: string, gameVersion: string) =>
     call<LoaderVersion[]>("get_loader_versions", { kind, gameVersion }),
-  launchInstance: (instanceId: string, quickJoin?: string) =>
-    call<number>("launch_instance", { instanceId, quickJoin }),
+  launchInstance: (instanceId: string, quickJoin?: string, safeMode?: boolean) =>
+    call<number>("launch_instance", { instanceId, quickJoin, safeMode }),
   stopGame: () => call<void>("stop_game"),
   gameStatus: () => call<GameStatus>("game_status"),
   quickJoin: (instanceId: string, serverIndex?: number, address?: string) =>

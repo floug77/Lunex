@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { NavLink, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import {
@@ -6,6 +7,9 @@ import {
   Download,
   Heart,
   Home,
+  Library,
+  PanelLeftClose,
+  PanelLeftOpen,
   Plus,
   Settings as SettingsIcon,
   Users,
@@ -17,14 +21,25 @@ import { cn } from "@/lib/utils";
 import { useAppStore } from "@/stores/app";
 import { activeJobList, useDownloadsStore } from "@/stores/downloads";
 
+const COLLAPSE_KEY = "lunex.sidebar.collapsed";
+
 const items = [
   { to: "/", label: "nav.home", icon: Home, end: true },
   { to: "/instances", label: "nav.instances", icon: Boxes },
   { to: "/browse", label: "nav.browse", icon: Compass },
+  { to: "/library", label: "nav.library", icon: Library },
   { to: "/favorites", label: "nav.favorites", icon: Heart },
   { to: "/accounts", label: "nav.accounts", icon: Users },
   { to: "/settings", label: "nav.settings", icon: SettingsIcon },
 ];
+
+function readCollapsed(): boolean {
+  try {
+    return localStorage.getItem(COLLAPSE_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
 
 export function Sidebar() {
   const { t } = useTranslation();
@@ -33,50 +48,95 @@ export function Sidebar() {
   const instances = useAppStore((state) => state.instances);
   const settings = useAppStore((state) => state.settings);
   const active = accounts.find((item) => item.id === settings?.activeAccount) ?? null;
+  const [collapsed, setCollapsed] = useState(readCollapsed);
+
+  function toggleCollapsed() {
+    setCollapsed((current) => {
+      const next = !current;
+      try {
+        localStorage.setItem(COLLAPSE_KEY, next ? "1" : "0");
+      } catch {
+      }
+      return next;
+    });
+  }
 
   return (
-    <aside className="flex h-full w-[252px] shrink-0 flex-col bg-sidebar px-4 pb-5 pt-6">
-      <div className="flex items-center gap-3 px-2 pb-6">
+    <aside
+      className={cn(
+        "flex h-full shrink-0 flex-col bg-sidebar pb-5 pt-6 transition-[width,padding] duration-300 ease-out",
+        collapsed ? "w-[84px] items-center px-2" : "w-[252px] px-4",
+      )}
+    >
+      <div
+        className={cn(
+          "flex items-center gap-3 pb-6",
+          collapsed ? "flex-col px-0" : "px-2",
+        )}
+      >
         <img
           src="/logo.svg"
           alt="Lunex"
           className="h-11 w-11 shrink-0 rounded-2xl shadow-sm"
         />
-        <div className="min-w-0 leading-tight">
-          <p className="text-lg font-extrabold tracking-tight">{t("app.name")}</p>
-          <p className="truncate text-[11px] font-semibold text-muted-foreground">
-            {t("app.tagline")}
-          </p>
-        </div>
+        {collapsed ? null : (
+          <div className="min-w-0 flex-1 leading-tight">
+            <p className="text-lg font-extrabold tracking-tight">{t("app.name")}</p>
+            <p className="truncate text-[11px] font-semibold text-muted-foreground">
+              {t("app.tagline")}
+            </p>
+          </div>
+        )}
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          className="shrink-0 text-muted-foreground"
+          onClick={toggleCollapsed}
+          title={collapsed ? t("nav.expand") : t("nav.collapse")}
+        >
+          {collapsed ? (
+            <PanelLeftOpen className="h-4 w-4" />
+          ) : (
+            <PanelLeftClose className="h-4 w-4" />
+          )}
+        </Button>
       </div>
 
       <Button
         variant="secondary"
         size="lg"
-        className="mb-5 h-14 w-full justify-start gap-3 rounded-2xl px-5 text-[15px] font-extrabold"
+        className={cn(
+          "mb-5 h-14 rounded-2xl text-[15px] font-extrabold",
+          collapsed ? "w-14 justify-center px-0" : "w-full justify-start gap-3 px-5",
+        )}
         onClick={() => navigate("/instances?create=1")}
+        title={t("instances.create")}
       >
         <Plus className="h-5 w-5" strokeWidth={2.6} />
-        {t("instances.create")}
+        {collapsed ? null : t("instances.create")}
       </Button>
 
-      <nav className="flex flex-1 flex-col gap-1">
+      <nav className={cn("flex flex-1 flex-col gap-1", collapsed && "w-full items-center")}>
         {items.map((item) => (
           <NavLink
             key={item.to}
             to={item.to}
             end={item.end}
+            title={collapsed ? t(item.label) : undefined}
             className={({ isActive }) =>
               cn(
-                "group flex items-center gap-3 rounded-full px-4 py-3 text-sm font-bold text-muted-foreground transition-all duration-200 hover:translate-x-0.5 hover:bg-surface-high hover:text-foreground",
+                "group flex items-center gap-3 text-sm font-bold text-muted-foreground transition-all duration-200 hover:bg-surface-high hover:text-foreground",
+                collapsed
+                  ? "h-12 w-12 justify-center rounded-2xl"
+                  : "rounded-full px-4 py-3 hover:translate-x-0.5",
                 isActive &&
                   "bg-secondary text-secondary-foreground hover:bg-secondary hover:text-secondary-foreground",
               )
             }
           >
-            <item.icon className="h-5 w-5 transition-transform duration-200 group-hover:scale-110" />
-            <span>{t(item.label)}</span>
-            {item.to === "/instances" && instances.length > 0 ? (
+            <item.icon className="h-5 w-5 shrink-0 transition-transform duration-200 group-hover:scale-110" />
+            {collapsed ? null : <span>{t(item.label)}</span>}
+            {!collapsed && item.to === "/instances" && instances.length > 0 ? (
               <span className="ml-auto rounded-full bg-card/80 px-2 py-0.5 text-[10px] font-extrabold text-muted-foreground">
                 {instances.length}
               </span>
@@ -85,31 +145,67 @@ export function Sidebar() {
         ))}
       </nav>
 
-      <div className="mt-4 space-y-3">
-        {settings?.musicWidgetPosition !== "corner" ? <MediaWidget /> : null}
+      <div className={cn("mt-4 space-y-3", collapsed ? "w-full" : "")}>
+        {!collapsed && settings?.musicWidgetPosition !== "corner" ? (
+          <MediaWidget />
+        ) : null}
 
-        <DownloadsCard />
+        {collapsed ? (
+          <DownloadsBadge />
+        ) : (
+          <DownloadsCard />
+        )}
 
         <NavLink
           to="/accounts"
-          className="flex items-center gap-3 rounded-2xl bg-card p-2.5 transition-colors hover:bg-surface-high"
+          title={active ? active.username : t("top.noAccount")}
+          className={cn(
+            "flex items-center rounded-2xl bg-card transition-colors hover:bg-surface-high",
+            collapsed ? "justify-center p-2" : "gap-3 p-2.5",
+          )}
         >
           <AccountAvatar account={active} className="h-10 w-10 rounded-full" />
-          <div className="min-w-0 leading-tight">
-            <p className="truncate text-sm font-bold">
-              {active ? active.username : t("top.noAccount")}
-            </p>
-            <p className="truncate text-[11px] font-semibold text-muted-foreground">
-              {active
-                ? active.kind === "microsoft"
-                  ? t("accounts.microsoft")
-                  : t("accounts.offline")
-                : t("top.addAccount")}
-            </p>
-          </div>
+          {collapsed ? null : (
+            <div className="min-w-0 leading-tight">
+              <p className="truncate text-sm font-bold">
+                {active ? active.username : t("top.noAccount")}
+              </p>
+              <p className="truncate text-[11px] font-semibold text-muted-foreground">
+                {active
+                  ? active.kind === "microsoft"
+                    ? t("accounts.microsoft")
+                    : t("accounts.offline")
+                  : t("top.addAccount")}
+              </p>
+            </div>
+          )}
         </NavLink>
       </div>
     </aside>
+  );
+}
+
+function DownloadsBadge() {
+  const { t } = useTranslation();
+  const jobsMap = useDownloadsStore((state) => state.jobs);
+  const tasksMap = useDownloadsStore((state) => state.tasks);
+  const toggle = useDownloadsStore((state) => state.toggle);
+  const count =
+    activeJobList(jobsMap).length + Object.values(tasksMap).length;
+  return (
+    <button
+      type="button"
+      onClick={toggle}
+      className="relative mx-auto flex h-11 w-11 items-center justify-center rounded-2xl bg-card text-muted-foreground transition-colors hover:bg-surface-high hover:text-foreground"
+      title={t("top.downloads")}
+    >
+      <Download className="h-4 w-4" />
+      {count > 0 ? (
+        <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[9px] font-extrabold text-primary-foreground">
+          {count}
+        </span>
+      ) : null}
+    </button>
   );
 }
 

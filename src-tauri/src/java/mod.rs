@@ -1,14 +1,15 @@
 
-use crate::download::download_simple;
 use crate::error::{AppError, Result};
 use crate::minecraft::manifest::{java_major_for_game, ResolvedVersion};
 use crate::state::paths::{find_java_in_dir, java_binary_name, Paths};
 use crate::state::settings::Settings;
+use futures::StreamExt;
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter};
-use tokio_util::sync::CancellationToken;
+use tokio::io::AsyncWriteExt;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -26,8 +27,7 @@ impl JavaInfo {
     }
 }
 
-pub async fn detect_java(path: &Path) -> Option<JavaInfo> {
-    if !path.is_file() {
+pub async fn detect_java(path: &Path) -> Option<JavaInfo> {    if !path.is_file() {
         return None;
     }
     let mut command = tokio::process::Command::new(path);
@@ -360,6 +360,7 @@ pub async fn download_java(
         .as_str()
         .ok_or_else(|| AppError::new("java_download", "Некорректный ответ Adoptium API"))?;
     let checksum = package["checksum"].as_str().map(|s| s.to_string());
+    let package_size = package["size"].as_u64();
     let file_name = package["name"]
         .as_str()
         .unwrap_or(if cfg!(windows) { "java.zip" } else { "java.tar.gz" });
@@ -378,13 +379,26 @@ pub async fn download_java(
         }),
     );
 
-    let cancel = CancellationToken::new();
-    download_simple(http, link, &archive, None, &cancel).await?;
+    download_archive(app, http, link, &archive, package_size, major).await?;
 
     if let Some(expected) = checksum {
         use sha2::{Digest, Sha256};
-        let bytes = std::fs::read(&archive)?;
-        let actual = hex::encode(Sha256::digest(&bytes));
+        let archive_clone = archive.clone();
+        let actual = tokio::task::spawn_blocking(move || -> Result<String> {
+            use std::io::Read;
+            let mut file = std::fs::File::open(&archive_clone)?;
+            let mut hasher = Sha256::new();
+            let mut buffer = vec![0u8; 128 * 1024];
+            loop {
+                let read = file.read(&mut buffer)?;
+                if read == 0 {
+                    break;
+                }
+                hasher.update(&buffer[..read]);
+            }
+            Ok(hex::encode(hasher.finalize()))
+        })
+        .await??;
         if !actual.eq_ignore_ascii_case(&expected) {
             let _ = std::fs::remove_file(&archive);
             return Err(AppError::new(
@@ -412,8 +426,11 @@ pub async fn download_java(
 
     let archive_clone = archive.clone();
     let target_clone = target.clone();
-    tokio::task::spawn_blocking(move || extract_archive(&archive_clone, &target_clone))
-        .await??;
+    let app_clone = app.clone();
+    tokio::task::spawn_blocking(move || {
+        extract_archive(&app_clone, major, &archive_clone, &target_clone)
+    })
+    .await??;
 
     let java = find_java_in_dir(&target).ok_or_else(|| {
         AppError::new(
@@ -445,7 +462,7 @@ pub async fn download_java(
     Ok(java)
 }
 
-fn extract_archive(archive: &Path, target: &Path) -> Result<()> {
+fn extract_archive(app: &AppHandle, major: u32, archive: &Path, target: &Path) -> Result<()> {
     let name = archive
         .file_name()
         .map(|n| n.to_string_lossy().to_lowercase())
@@ -453,7 +470,8 @@ fn extract_archive(archive: &Path, target: &Path) -> Result<()> {
     if name.ends_with(".zip") {
         let file = std::fs::File::open(archive)?;
         let mut zip = zip::ZipArchive::new(file)?;
-        for index in 0..zip.len() {
+        let total = zip.len().max(1);
+        for index in 0..total {
             let mut entry = zip.by_index(index)?;
             let Some(path) = entry.enclosed_name() else {
                 continue;
@@ -475,6 +493,14 @@ fn extract_archive(archive: &Path, target: &Path) -> Result<()> {
                     let _ = std::fs::set_permissions(&dest, std::fs::Permissions::from_mode(mode));
                 }
             }
+            if index % 64 == 0 || index + 1 == total {
+                emit_java_progress(
+                    app,
+                    major,
+                    0.6 + 0.35 * ((index + 1) as f64 / total as f64),
+                    format!("Распаковка: {} из {}", index + 1, total),
+                );
+            }
         }
     } else {
         let file = std::fs::File::open(archive)?;
@@ -482,6 +508,256 @@ fn extract_archive(archive: &Path, target: &Path) -> Result<()> {
         let mut tar = tar::Archive::new(decoder);
         tar.unpack(target)
             .map_err(|e| AppError::new("java_download", format!("Ошибка распаковки tar.gz: {e}")))?;
+        emit_java_progress(app, major, 0.95, "Распаковка завершена".to_string());
     }
     Ok(())
+}
+
+fn emit_java_progress(app: &AppHandle, major: u32, progress: f64, message: impl Into<String>) {
+    let _ = app.emit(
+        "task:progress",
+        serde_json::json!({
+            "id": "java-download",
+            "title": format!("Загрузка Java {major}"),
+            "message": message.into(),
+            "progress": progress.clamp(0.0, 1.0)
+        }),
+    );
+}
+
+/// Downloads a Java archive as a stream with visible progress and resumable
+/// retries. The default HTTP timeout is too short for large archives on slow
+/// connections, so this request gets its own long timeout.
+async fn download_archive(
+    app: &AppHandle,
+    http: &reqwest::Client,
+    url: &str,
+    archive: &Path,
+    expected_size: Option<u64>,
+    major: u32,
+) -> Result<()> {
+    let file_name = archive
+        .file_name()
+        .map(|name| name.to_string_lossy().to_string())
+        .unwrap_or_else(|| "java".into());
+    let part = archive.with_file_name(format!("{file_name}.part"));
+
+    let mut attempt = 0u32;
+    'attempts: loop {
+        attempt += 1;
+        let existing = tokio::fs::metadata(&part)
+            .await
+            .map(|meta| meta.len())
+            .unwrap_or(0);
+        let mut request = http.get(url).timeout(Duration::from_secs(60 * 30));
+        if existing > 0 {
+            request = request.header("Range", format!("bytes={existing}-"));
+        }
+        let response = match request.send().await {
+            Ok(response) => response,
+            Err(error) => {
+                if attempt < 3 {
+                    tracing::warn!(
+                        "Java: попытка {} не удалась, повтор: {}",
+                        attempt,
+                        error
+                    );
+                    tokio::time::sleep(Duration::from_secs(1)).await;
+                    continue 'attempts;
+                }
+                return Err(AppError::http("Не удалось скачать Java", error));
+            }
+        };
+
+        let status = response.status();
+        if status == reqwest::StatusCode::RANGE_NOT_SATISFIABLE {
+            if expected_size == Some(existing) && existing > 0 {
+                tokio::fs::rename(&part, archive).await?;
+                return Ok(());
+            }
+            let _ = tokio::fs::remove_file(&part).await;
+            if attempt < 3 {
+                continue 'attempts;
+            }
+            return Err(AppError::new(
+                "java_download",
+                "Не удалось продолжить скачивание Java",
+            ));
+        }
+        if !status.is_success() {
+            return Err(AppError::new(
+                "java_download",
+                format!("Сервер Java вернул {}", status),
+            ));
+        }
+
+        let resumed = status == reqwest::StatusCode::PARTIAL_CONTENT;
+        let content_length = response.content_length();
+        let total = if resumed {
+            expected_size.or_else(|| content_length.map(|length| length + existing))
+        } else {
+            content_length.or(expected_size)
+        };
+
+        let mut file = tokio::fs::OpenOptions::new()
+            .create(true)
+            .write(true)
+            .append(resumed)
+            .truncate(!resumed)
+            .open(&part)
+            .await?;
+        let mut written = if resumed { existing } else { 0 };
+        let mut last_report = Instant::now() - Duration::from_secs(1);
+        let mut last_written = written;
+        emit_java_progress(
+            app,
+            major,
+            0.05,
+            format!("Скачано {} МБ", written / 1024 / 1024),
+        );
+
+        let mut stream = response.bytes_stream();
+        while let Some(chunk) = stream.next().await {
+            let chunk = match chunk {
+                Ok(chunk) => chunk,
+                Err(error) => {
+                    drop(file);
+                    if attempt < 3 {
+                        tracing::warn!(
+                            "Java: обрыв загрузки (попытка {}), докачиваю: {}",
+                            attempt,
+                            error
+                        );
+                        tokio::time::sleep(Duration::from_millis(600 * attempt as u64)).await;
+                        continue 'attempts;
+                    }
+                    return Err(AppError::http("Ошибка загрузки Java", error));
+                }
+            };
+            file.write_all(&chunk).await?;
+            written += chunk.len() as u64;
+
+            if last_report.elapsed() >= Duration::from_millis(250) {
+                let elapsed = last_report.elapsed().as_secs_f64().max(0.001);
+                let speed = ((written.saturating_sub(last_written)) as f64 / elapsed) as u64;
+                last_report = Instant::now();
+                last_written = written;
+                let progress = match total {
+                    Some(total) if total > 0 => {
+                        0.05 + 0.55 * (written.min(total) as f64 / total as f64)
+                    }
+                    _ => 0.05,
+                };
+                emit_java_progress(
+                    app,
+                    major,
+                    progress,
+                    format!(
+                        "{} / {} МБ · {}/с",
+                        written / 1024 / 1024,
+                        total.map(|value| value / 1024 / 1024).unwrap_or(0),
+                        format_speed(speed)
+                    ),
+                );
+            }
+        }
+
+        file.flush().await?;
+        drop(file);
+
+        if let Some(total) = total {
+            if written < total {
+                if attempt < 3 {
+                    tokio::time::sleep(Duration::from_millis(600 * attempt as u64)).await;
+                    continue 'attempts;
+                }
+                return Err(AppError::new(
+                    "java_download",
+                    "Загрузка Java прервалась, попробуйте ещё раз",
+                ));
+            }
+        }
+
+        tokio::fs::rename(&part, archive).await?;
+        emit_java_progress(app, major, 0.6, "Загрузка завершена".to_string());
+        return Ok(());
+    }
+}
+
+fn format_speed(bytes_per_second: u64) -> String {
+    if bytes_per_second >= 1024 * 1024 {
+        format!("{:.1} МБ", bytes_per_second as f64 / 1024.0 / 1024.0)
+    } else if bytes_per_second >= 1024 {
+        format!("{:.0} КБ", bytes_per_second as f64 / 1024.0)
+    } else {
+        format!("{bytes_per_second} Б")
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RuntimeJava {
+    pub major: u32,
+    pub path: String,
+    pub bytes: u64,
+    pub version: Option<String>,
+    pub vendor: Option<String>,
+    pub valid: bool,
+}
+
+/// Lists Java runtimes downloaded by the launcher into `<data>/runtime/java`.
+pub async fn list_runtime_java(paths: &Paths) -> Vec<RuntimeJava> {
+    let base = paths.runtime().join("java");
+    let Ok(entries) = std::fs::read_dir(&base) else {
+        return Vec::new();
+    };
+    let mut result = Vec::new();
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if !path.is_dir() {
+            continue;
+        }
+        let major = entry
+            .file_name()
+            .to_string_lossy()
+            .parse::<u32>()
+            .ok();
+        let Some(major) = major else { continue };
+        let binary = find_java_in_dir(&path);
+        let detected = match &binary {
+            Some(binary) => detect_java(binary).await,
+            None => None,
+        };
+        result.push(RuntimeJava {
+            major,
+            path: path.to_string_lossy().to_string(),
+            bytes: crate::instances::dir_size(&path),
+            version: detected.as_ref().map(|info| info.version.clone()),
+            vendor: detected.as_ref().map(|info| info.vendor.clone()),
+            valid: detected.is_some(),
+        });
+    }
+    result.sort_by_key(|item| item.major);
+    result
+}
+
+/// Deletes a launcher-managed runtime. Instances that point at it fall back
+/// to auto-detection on the next launch.
+pub fn delete_runtime_java(paths: &Paths, major: u32) -> Result<()> {
+    let target = paths.runtime().join("java").join(major.to_string());
+    if !target.is_dir() {
+        return Err(AppError::not_found(format!(
+            "Java {major} не найдена среди скачанных"
+        )));
+    }
+    std::fs::remove_dir_all(&target)
+        .map_err(|error| AppError::io("Не удалось удалить Java", error))?;
+    Ok(())
+}
+
+/// Re-checks a managed runtime and reports whether its binary still works.
+pub async fn verify_runtime_java(paths: &Paths, major: u32) -> Option<JavaInfo> {
+    let dir = paths.runtime().join("java").join(major.to_string());
+    let binary = find_java_in_dir(&dir)?;
+    detect_java(&binary).await
 }

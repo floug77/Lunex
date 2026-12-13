@@ -8,6 +8,7 @@ import {
   MoreHorizontal,
   Package,
   Play,
+  ShieldCheck,
   Square,
   Trash2,
 } from "lucide-react";
@@ -117,10 +118,10 @@ export default function InstanceDetail() {
     setSearchParams(next, { replace: true });
   }
 
-  async function play(force = false) {
+  async function play(force = false, safeMode = false) {
     setLaunching(true);
     try {
-      if (!force) {
+      if (!force && !safeMode) {
         const analysis = await api.analyzeMods(activeInstance.id).catch(() => null);
         if (
           analysis &&
@@ -130,7 +131,7 @@ export default function InstanceDetail() {
           return;
         }
       }
-      await api.launchInstance(activeInstance.id);
+      await api.launchInstance(activeInstance.id, undefined, safeMode);
     } catch (error) {
       toastError(t, error);
     } finally {
@@ -251,6 +252,10 @@ export default function InstanceDetail() {
               <DropdownMenuItem onSelect={() => void exportPack()}>
                 <Package />
                 {t("detail.export")}
+              </DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => void play(true, true)} disabled={running}>
+                <ShieldCheck />
+                {t("home.safeLaunch")}
               </DropdownMenuItem>
               <DropdownMenuItem onSelect={() => navigate(`/browse?instance=${instance.id}`)}>
                 <Package />

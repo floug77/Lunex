@@ -9,7 +9,7 @@ use crate::state::paths::Paths;
 use crate::state::AppState;
 use serde::Serialize;
 use std::collections::{HashMap, VecDeque};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
@@ -52,6 +52,71 @@ pub struct LaunchRequest {
     pub auth: LaunchAuth,
     pub logging_file: Option<PathBuf>,
     pub skin_agent: Option<SkinAgent>,
+    pub restore_dirs: Vec<(PathBuf, PathBuf)>,
+}
+
+const SAFE_MODE_DIRS: [&str; 3] = ["mods", "resourcepacks", "shaderpacks"];
+const SAFE_MODE_SUFFIX: &str = ".lunex-off";
+
+/// Restores folders left disabled by a previous safe-mode launch that ended
+/// before the launcher could put them back.
+pub fn recover_safe_mode(game_dir: &Path) {
+    for name in SAFE_MODE_DIRS {
+        let original = game_dir.join(name);
+        let disabled = game_dir.join(format!("{name}{SAFE_MODE_SUFFIX}"));
+        if disabled.is_dir() {
+            restore_pair(&original, &disabled);
+        }
+    }
+}
+
+pub fn enable_safe_mode(game_dir: &Path) -> Vec<(PathBuf, PathBuf)> {
+    let mut pairs = Vec::new();
+    for name in SAFE_MODE_DIRS {
+        let original = game_dir.join(name);
+        let disabled = game_dir.join(format!("{name}{SAFE_MODE_SUFFIX}"));
+        if !original.is_dir() {
+            continue;
+        }
+        if disabled.exists() {
+            restore_pair(&original, &disabled);
+        }
+        if std::fs::rename(&original, &disabled).is_ok() {
+            pairs.push((original, disabled));
+        }
+    }
+    pairs
+}
+
+pub fn restore_safe_mode(pairs: &[(PathBuf, PathBuf)]) {
+    for (original, disabled) in pairs {
+        restore_pair(original, disabled);
+    }
+}
+
+fn restore_pair(original: &Path, disabled: &Path) {
+    if !disabled.exists() {
+        return;
+    }
+    if !original.exists() {
+        if let Err(error) = std::fs::rename(disabled, original) {
+            tracing::warn!(
+                "Не удалось вернуть {}: {error}",
+                original.display()
+            );
+        }
+        return;
+    }
+    // Both folders exist: move back only files that are missing.
+    if let Ok(entries) = std::fs::read_dir(disabled) {
+        for entry in entries.flatten() {
+            let target = original.join(entry.file_name());
+            if !target.exists() {
+                let _ = std::fs::rename(entry.path(), target);
+            }
+        }
+    }
+    let _ = std::fs::remove_dir_all(disabled);
 }
 
 #[derive(Default)]
@@ -302,15 +367,19 @@ pub async fn launch_game(
         request.memory_max_mb
     );
 
-    let mut child = command.spawn().map_err(|e| {
-        AppError::new(
-            "spawn",
-            format!(
-                "Не удалось запустить Java ({}): {e}. Проверьте путь к Java в настройках сборки.",
-                request.java_path.display()
-            ),
-        )
-    })?;
+    let mut child = match command.spawn() {
+        Ok(child) => child,
+        Err(error) => {
+            restore_safe_mode(&request.restore_dirs);
+            return Err(AppError::new(
+                "spawn",
+                format!(
+                    "Не удалось запустить Java ({}): {error}. Проверьте путь к Java в настройках сборки.",
+                    request.java_path.display()
+                ),
+            ));
+        }
+    };
 
     let pid = child.id().unwrap_or(0);
     let stdout = child.stdout.take();
@@ -373,6 +442,7 @@ pub async fn launch_game(
         buffer,
         latest_log,
         session_log,
+        request.restore_dirs,
     );
 
     Ok(pid)
@@ -451,6 +521,7 @@ fn spawn_waiter(
     buffer: Arc<Mutex<VecDeque<String>>>,
     latest_log: PathBuf,
     session_log: PathBuf,
+    restore_dirs: Vec<(PathBuf, PathBuf)>,
 ) {
     tokio::spawn(async move {
         let start = std::time::Instant::now();
@@ -485,6 +556,7 @@ fn spawn_waiter(
         }
 
         let state = app.state::<AppState>();
+        restore_safe_mode(&restore_dirs);
         state.game.pid.store(0, Ordering::SeqCst);
         if let Ok(mut id) = state.game.instance_id.lock() {
             *id = None;

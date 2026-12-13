@@ -26,6 +26,7 @@ impl AppState {
         let root = settings.resolve_data_dir()?;
         let paths = Paths::new(root);
         paths.ensure()?;
+        crate::backup::apply_pending_restore(&paths);
         let connection = db::open(&paths.db_file())?;
         let removed = db::purge_legacy_offline(&connection)?;
         if !removed.is_empty() {
@@ -72,7 +73,8 @@ impl AppState {
         self.http.read().clone()
     }
 
-    pub fn apply_settings(&self, settings: Settings) -> Result<()> {
+    pub fn apply_settings(&self, mut settings: Settings) -> Result<()> {
+        settings.sanitize();
         settings.save()?;
         if let Ok(client) = settings.build_http_client() {
             *self.http.write() = client;

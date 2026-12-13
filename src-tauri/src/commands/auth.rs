@@ -179,6 +179,101 @@ fn ensure_lunex_account(
 }
 
 #[tauri::command]
+pub fn create_offline_account(
+    state: State<'_, AppState>,
+    username: String,
+) -> Result<AccountRecord> {
+    let account = offline::create_offline_account(&username)?;
+    {
+        let connection = state.db.lock();
+        let accounts = db::list_accounts(&connection)?;
+        if accounts.iter().any(|existing| {
+            existing.kind == "offline"
+                && existing.username.eq_ignore_ascii_case(&account.username)
+        }) {
+            return Err(AppError::new(
+                "account_exists",
+                "Оффлайн-аккаунт с таким ником уже добавлен",
+            ));
+        }
+        db::upsert_account(&connection, &account)?;
+    }
+    let settings = state.settings();
+    if settings.active_account.is_none() {
+        activate(&state, &account.id)?;
+    }
+    Ok(account)
+}
+
+#[tauri::command]
+pub fn rename_offline_account(
+    state: State<'_, AppState>,
+    account_id: String,
+    username: String,
+) -> Result<AccountRecord> {
+    let username = username.trim().to_string();
+    offline::validate_username(&username)?;
+    let paths = state.paths();
+    let (old, was_active) = {
+        let connection = state.db.lock();
+        let Some(account) = db::get_account(&connection, &account_id)? else {
+            return Err(AppError::new("account_missing", "Аккаунт не найден"));
+        };
+        if account.kind != "offline" {
+            return Err(AppError::new(
+                "account_rename",
+                "Переименовать можно только офлайн-аккаунт",
+            ));
+        }
+        if account.username == username {
+            return Ok(account);
+        }
+        let exists = db::list_accounts(&connection)?.into_iter().any(|other| {
+            other.id != account_id && other.username.eq_ignore_ascii_case(&username)
+        });
+        if exists {
+            return Err(AppError::new(
+                "account_exists",
+                "Офлайн-аккаунт с таким ником уже добавлен",
+            ));
+        }
+        let was_active = state.settings().active_account.as_deref() == Some(account_id.as_str());
+        (account, was_active)
+    };
+
+    let uuid = offline::offline_uuid(&username);
+    let new_id = format!("offline:{uuid}");
+    let mut updated = old;
+    updated.id = new_id.clone();
+    updated.username = username;
+    updated.uuid = uuid;
+    updated.lunex_account_id = None;
+    updated.last_used = chrono::Utc::now().timestamp();
+
+    {
+        let connection = state.db.lock();
+        db::upsert_account(&connection, &updated)?;
+        db::remove_account(&connection, &account_id)?;
+    }
+
+    let old_skin = local_skin_file(&paths, &account_id);
+    let new_skin = local_skin_file(&paths, &updated.id);
+    if old_skin.is_file() && old_skin != new_skin {
+        let _ = std::fs::remove_file(&new_skin);
+        if let Err(error) = std::fs::rename(&old_skin, &new_skin) {
+            tracing::warn!("Не удалось перенести файл скина: {error}");
+        }
+    }
+    crate::lunex_account::delete_session(&paths, &account_id);
+    crate::lunex_account::delete_launcher_session_if(&paths, &account_id);
+
+    if was_active {
+        activate(&state, &new_id)?;
+    }
+    Ok(updated)
+}
+
+#[tauri::command]
 pub async fn lunex_register(
     state: State<'_, AppState>,
     name: String,

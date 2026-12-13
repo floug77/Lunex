@@ -103,8 +103,11 @@ pub fn remove_account(state: &AppState, account_id: &str) -> Result<()> {
                 .join(format!("{}.png", account.id.replace(':', "_")));
             let _ = std::fs::remove_file(skin);
         }
-        if account.kind == "offline" && account.lunex_account_id.is_some() {
-            let settings = state.settings();
+        let settings = state.settings();
+        if account.kind == "offline"
+            && account.lunex_account_id.is_some()
+            && settings.lunex_skins
+        {
             let client = state.client();
             {
                 tauri::async_runtime::spawn(async move {

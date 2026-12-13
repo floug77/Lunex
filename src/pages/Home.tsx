@@ -14,6 +14,7 @@ import {
   Plus,
   RefreshCw,
   Search,
+  ShieldCheck,
   Square,
   UserRound,
 } from "lucide-react";
@@ -25,6 +26,7 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { api } from "@/lib/api";
@@ -67,12 +69,12 @@ export default function Home() {
 
   const recent = instances.slice(0, 6);
 
-  async function play(instanceId: string) {
+  async function play(instanceId: string, safeMode = false) {
     if (launching) return;
     setLaunching(true);
     try {
       setSelected(instanceId);
-      await api.launchInstance(instanceId);
+      await api.launchInstance(instanceId, undefined, safeMode);
     } catch (error) {
       toastError(t, error);
     } finally {
@@ -215,6 +217,22 @@ export default function Home() {
                           ) : null}
                         </DropdownMenuItem>
                       ))}
+                      <DropdownMenuSeparator />
+                      <DropdownMenuItem
+                        onSelect={() => void play(selected.id, true)}
+                        disabled={!activeAccount || running || launching}
+                        className="gap-2"
+                      >
+                        <ShieldCheck className="h-4 w-4 shrink-0" />
+                        <span className="min-w-0 flex-1 leading-tight">
+                          <span className="block truncate text-sm font-semibold">
+                            {t("home.safeLaunch")}
+                          </span>
+                          <span className="block truncate text-[11px] text-muted-foreground">
+                            {t("home.safeLaunchHint")}
+                          </span>
+                        </span>
+                      </DropdownMenuItem>
                     </DropdownMenuContent>
                   </DropdownMenu>
                 </div>

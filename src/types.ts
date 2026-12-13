@@ -48,51 +48,29 @@ export interface AccountRecord {
   lunexAccountId: string | null;
 }
 
-export interface LunexAccount {
-  id: string;
-  name: string;
-  uuid: string;
-  email: string | null;
-  emailVerified: boolean;
-  createdAt: number;
-  updatedAt: number;
+export interface InstanceUsage {
+  instanceId: string;
+  bytes: number;
 }
 
-export interface LunexRegisterOutcome {
-  account: AccountRecord;
-  emailVerificationSent: boolean;
+export interface GlobalUpdateReport {
+  updated: number;
+  instances: number;
+  errors: string[];
 }
 
-export interface LunexEmailOutcome {
-  account: LunexAccount;
-  emailVerificationSent: boolean;
+export interface RuntimeJava {
+  major: number;
+  path: string;
+  bytes: number;
+  version: string | null;
+  vendor: string | null;
+  valid: boolean;
 }
 
-export interface LunexSkin {
-  hash: string;
-  model: string;
-  updatedAt: number;
-  textureUrl: string;
-}
-
-export interface LunexAccountInfo {
-  account: LunexAccount;
-  skin: LunexSkin | null;
-}
-
-export interface GallerySkin {
-  id: string;
-  name: string;
-  uuid: string;
-  model: string;
-  hash: string;
-  textureUrl: string;
-  updatedAt: number;
-}
-
-export interface GalleryPage {
-  items: GallerySkin[];
-  nextCursor: string | null;
+export interface BackupResult {
+  path: string;
+  bytes: number;
 }
 
 export interface LoaderInfo {

@@ -72,13 +72,14 @@ pub fn get_settings(state: State<'_, AppState>) -> Result<Settings> {
 #[tauri::command]
 pub fn save_settings(app: AppHandle, state: State<'_, AppState>, settings: Settings) -> Result<Settings> {
     let previous = state.settings();
-    state.apply_settings(settings.clone())?;
-    crate::media::set_enabled(settings.music_integration);
-    if previous.lunex_skins != settings.lunex_skins {
-        sync_lunex_skins(&state, settings.lunex_skins);
+    state.apply_settings(settings)?;
+    let saved = state.settings();
+    crate::media::set_enabled(saved.music_integration);
+    if previous.lunex_skins != saved.lunex_skins {
+        sync_lunex_skins(&state, saved.lunex_skins);
     }
-    let _ = app.emit("settings:changed", &settings);
-    Ok(state.settings())
+    let _ = app.emit("settings:changed", &saved);
+    Ok(saved)
 }
 
 /// Publishes or removes all offline skins in the background when the user
@@ -495,6 +496,43 @@ pub fn save_data_url(destination: String, data_url: String) -> Result<String> {
     }
     std::fs::write(&destination, bytes)?;
     Ok(destination.to_string_lossy().to_string())
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BackupResult {
+    pub path: String,
+    pub bytes: u64,
+}
+
+#[tauri::command]
+pub async fn export_launcher_backup(
+    state: State<'_, AppState>,
+    destination: String,
+) -> Result<BackupResult> {
+    let paths = state.paths();
+    let destination = PathBuf::from(destination);
+    let target = destination.clone();
+    let bytes = tokio::task::spawn_blocking(move || {
+        crate::backup::export_backup(&paths, &target)
+    })
+    .await??;
+    Ok(BackupResult {
+        path: destination.to_string_lossy().to_string(),
+        bytes,
+    })
+}
+
+#[tauri::command]
+pub async fn import_launcher_backup(
+    state: State<'_, AppState>,
+    source: String,
+) -> Result<()> {
+    let paths = state.paths();
+    let source = PathBuf::from(source);
+    tokio::task::spawn_blocking(move || crate::backup::import_backup(&paths, &source))
+        .await??;
+    Ok(())
 }
 
 #[tauri::command]

@@ -183,14 +183,39 @@ pub fn copy_instance(
     Ok(instance)
 }
 
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InstanceUsage {
+    pub instance_id: String,
+    pub bytes: u64,
+}
+
+#[tauri::command]
+pub async fn instances_disk_usage(
+    state: State<'_, AppState>,
+) -> Result<Vec<InstanceUsage>> {
+    let paths = state.paths();
+    tokio::task::spawn_blocking(move || {
+        let list = instances::list_instances(&paths)?;
+        Ok::<Vec<InstanceUsage>, AppError>(
+            list.into_iter()
+                .map(|instance| InstanceUsage {
+                    bytes: instances::dir_size(&instance.dir(&paths)),
+                    instance_id: instance.id,
+                })
+                .collect(),
+        )
+    })
+    .await?
+}
+
 #[tauri::command]
 pub fn rename_instance(
     app: AppHandle,
     state: State<'_, AppState>,
     instance_id: String,
     new_name: String,
-) -> Result<Instance> {
-    let name = new_name.trim();
+) -> Result<Instance> {    let name = new_name.trim();
     if name.is_empty() {
         return Err(AppError::new("instance_name", "Название не может быть пустым"));
     }
@@ -434,6 +459,63 @@ pub async fn update_all_mods(
     }
 }
 
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GlobalUpdateReport {
+    pub updated: usize,
+    pub instances: usize,
+    pub errors: Vec<String>,
+}
+
+#[tauri::command]
+pub async fn update_all_mods_everywhere(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<GlobalUpdateReport> {
+    let paths = state.paths();
+    let list = instances::list_instances(&paths)?;
+    let total_instances = list.len();
+    let mut updated = 0usize;
+    let mut errors = Vec::new();
+    let mut touched = 0usize;
+    for instance in list {
+        let result = match updates::check_updates(&state, &instance, &paths).await {
+            Ok(result) => result,
+            Err(error) => {
+                errors.push(format!("{}: {}", instance.name, error.message));
+                continue;
+            }
+        };
+        let pending: Vec<_> = result
+            .updates
+            .iter()
+            .filter(|update| !update.manual)
+            .cloned()
+            .collect();
+        if pending.is_empty() {
+            continue;
+        }
+        touched += 1;
+        for update in pending {
+            match updates::apply_update(&app, &state, &instance, &paths, &update).await {
+                Ok(()) => {
+                    updated += 1;
+                    let _ = app.emit("mods:changed", &instance.id);
+                }
+                Err(error) => errors.push(format!(
+                    "{} · {}: {}",
+                    instance.name, update.title, error.message
+                )),
+            }
+        }
+    }
+    Ok(GlobalUpdateReport {
+        updated,
+        instances: total_instances.min(touched),
+        errors,
+    })
+}
 
 #[tauri::command]
 pub fn list_packs(

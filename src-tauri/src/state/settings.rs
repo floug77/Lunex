@@ -83,7 +83,7 @@ impl Default for Settings {
             show_old_versions: false,
             onboarded: false,
             active_account: None,
-            lunex_skins: true,
+            lunex_skins: false,
             skin_service_url: String::new(),
         }
     }
@@ -104,14 +104,16 @@ fn total_memory_mb() -> u64 {
 impl Settings {
     pub fn load() -> Result<Self> {
         let file = Paths::settings_file()?;
-        if !file.exists() {
+        let pending = crate::backup::take_pending_settings(&file);
+        let source = pending.as_deref().unwrap_or(&file);
+        if !source.exists() {
             let settings = Self::default();
             settings.save()?;
             return Ok(settings);
         }
-        let raw = std::fs::read_to_string(&file)
+        let raw = std::fs::read_to_string(source)
             .map_err(|e| AppError::io("Не удалось прочитать настройки", e))?;
-        match serde_json::from_str::<Settings>(&raw) {
+        let result = match serde_json::from_str::<Settings>(&raw) {
             Ok(mut settings) => {
                 settings.sanitize();
                 Ok(settings)
@@ -122,7 +124,18 @@ impl Settings {
                 settings.save()?;
                 Ok(settings)
             }
+        };
+        if pending.is_some() {
+            let _ = std::fs::remove_file(&file);
+            if let Ok(settings) = &result {
+                let _ = settings.save();
+            }
+            if let Some(path) = pending {
+                let _ = std::fs::remove_file(path);
+            }
+            tracing::info!("Настройки восстановлены из резервной копии");
         }
+        result
     }
 
     pub fn save(&self) -> Result<()> {
@@ -133,7 +146,10 @@ impl Settings {
         Ok(())
     }
 
-    fn sanitize(&mut self) {
+    pub fn sanitize(&mut self) {
+        // Conversions to the Lunex service are disabled while the launcher
+        // runs in offline-only mode.
+        self.lunex_skins = false;
         if self.download_threads == 0 {
             self.download_threads = 8;
         }
