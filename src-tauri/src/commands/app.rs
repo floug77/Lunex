@@ -466,6 +466,128 @@ pub async fn install_app_update(
     Ok(())
 }
 
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AppRelease {
+    pub version: String,
+    pub tag: String,
+    pub name: String,
+    pub published_at: Option<String>,
+    pub prerelease: bool,
+}
+
+/// Lists every published GitHub release that ships a Windows NSIS installer,
+/// newest first, so the user can switch to any launcher version.
+#[tauri::command]
+pub async fn list_app_releases(state: State<'_, AppState>) -> Result<Vec<AppRelease>> {
+    let response = state
+        .client()
+        .get(format!(
+            "https://api.github.com/repos/{UPDATE_REPO}/releases?per_page=100"
+        ))
+        .header("Accept", "application/vnd.github+json")
+        .header("User-Agent", "Lunex")
+        .send()
+        .await
+        .map_err(|e| AppError::http("Не удалось получить список версий", e))?;
+    if !response.status().is_success() {
+        return Err(AppError::new(
+            "releases",
+            format!("GitHub: HTTP {}", response.status()),
+        ));
+    }
+    let releases: Vec<serde_json::Value> = response
+        .json()
+        .await
+        .map_err(|e| AppError::http("Не удалось прочитать список версий", e))?;
+
+    let mut result = Vec::new();
+    for release in releases {
+        if release["draft"].as_bool().unwrap_or(false) {
+            continue;
+        }
+        let tag = release["tag_name"].as_str().unwrap_or_default().to_string();
+        let version = tag.trim_start_matches('v').to_string();
+        if semver::Version::parse(&version).is_err() {
+            continue;
+        }
+        let has_installer = release["assets"]
+            .as_array()
+            .map(|assets| {
+                assets.iter().any(|asset| {
+                    asset["name"]
+                        .as_str()
+                        .map(|name| name.ends_with("_x64-setup.exe"))
+                        .unwrap_or(false)
+                })
+            })
+            .unwrap_or(false);
+        if !has_installer {
+            continue;
+        }
+        result.push(AppRelease {
+            version: version.clone(),
+            tag,
+            name: release["name"].as_str().unwrap_or(&version).to_string(),
+            published_at: release["published_at"].as_str().map(str::to_string),
+            prerelease: release["prerelease"].as_bool().unwrap_or(false),
+        });
+    }
+
+    result.sort_by(|a, b| {
+        let left = semver::Version::parse(&a.version).ok();
+        let right = semver::Version::parse(&b.version).ok();
+        right.cmp(&left)
+    });
+    Ok(result)
+}
+
+/// Installs a specific published launcher version, including downgrades.
+#[tauri::command]
+pub async fn install_app_version(
+    app: AppHandle,
+    version: String,
+) -> Result<()> {
+    use tauri_plugin_updater::UpdaterExt;
+
+    let parsed = semver::Version::parse(version.trim().trim_start_matches('v'))
+        .map_err(|_| AppError::new("version", "Некорректная версия лаунчера"))?;
+    if parsed == app.package_info().version {
+        return Err(AppError::new(
+            "same_version",
+            "Эта версия уже установлена",
+        ));
+    }
+    let endpoint = format!(
+        "https://github.com/{UPDATE_REPO}/releases/download/v{parsed}/latest.json"
+    );
+    let url = tauri::Url::parse(&endpoint)
+        .map_err(|e| AppError::msg(format!("Некорректный адрес версии: {e}")))?;
+    let updater = app
+        .updater_builder()
+        .endpoints(vec![url])
+        .map_err(|e| AppError::msg(format!("Версия недоступна: {e}")))?
+        .version_comparator(|_, _| true)
+        .build()
+        .map_err(|e| AppError::msg(format!("Версия недоступна: {e}")))?;
+    let update = updater
+        .check()
+        .await
+        .map_err(|e| AppError::msg(format!("Не удалось проверить версию: {e}")))?
+        .ok_or_else(|| AppError::new("no_version", "Версия не найдена"))?;
+    if update.version != parsed.to_string() {
+        return Err(AppError::new(
+            "version_mismatch",
+            "Сервер вернул другую версию",
+        ));
+    }
+    update
+        .download_and_install(|_chunk, _total| {}, || {})
+        .await
+        .map_err(|e| AppError::msg(format!("Не удалось установить версию: {e}")))?;
+    Ok(())
+}
+
 #[tauri::command]
 pub fn save_text_file(destination: String, content: String) -> Result<String> {
     let destination = PathBuf::from(destination);

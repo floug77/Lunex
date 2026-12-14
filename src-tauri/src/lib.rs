@@ -310,6 +310,8 @@ pub fn run() {
             commands::app::check_integrity,
             commands::app::check_app_update,
             commands::app::install_app_update,
+            commands::app::list_app_releases,
+            commands::app::install_app_version,
             commands::app::active_account,
 
             commands::auth::list_accounts,

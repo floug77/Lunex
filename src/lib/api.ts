@@ -31,6 +31,7 @@ import type {
   SearchQuery,
   SearchResult,
   ServerEntry,
+  AppRelease,
   ServerStatus,
   Settings,
   SkinData,
@@ -86,6 +87,9 @@ export const api = {
     call<IntegrityReport>("check_integrity", { instanceId }),
   checkAppUpdate: () => call<UpdateInfo>("check_app_update"),
   installAppUpdate: () => call<void>("install_app_update"),
+  listAppReleases: () => call<AppRelease[]>("list_app_releases"),
+  installAppVersion: (version: string) =>
+    call<void>("install_app_version", { version }),
   activeAccount: () => call<AccountRecord | null>("active_account"),
 
   listAccounts: () => call<AccountRecord[]>("list_accounts"),

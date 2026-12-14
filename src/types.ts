@@ -257,6 +257,14 @@ export interface ServerStatus {
   error: string | null;
 }
 
+export interface AppRelease {
+  version: string;
+  tag: string;
+  name: string;
+  publishedAt: string | null;
+  prerelease: boolean;
+}
+
 export interface FileEntry {
   name: string;
   path: string;

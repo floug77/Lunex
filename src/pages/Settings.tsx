@@ -49,12 +49,13 @@ import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { PageHeader } from "@/components/common/PageHeader";
 import { Loading } from "@/components/common/Loading";
+import { ConfirmDialog } from "@/components/common/ConfirmDialog";
 import { api, isTauri } from "@/lib/api";
 import { toastError } from "@/lib/errors";
 import { formatBytes } from "@/lib/format";
 import { clamp, cn } from "@/lib/utils";
 import { useAppStore } from "@/stores/app";
-import type { IntegrityReport, Settings, UpdateInfo } from "@/types";
+import type { AppRelease, IntegrityReport, Settings, UpdateInfo } from "@/types";
 
 const LANGUAGES = [
   { value: "ru", label: "Русский" },
@@ -115,6 +116,12 @@ const MEDIA_POSITIONS = [
   { value: "off", key: "settings.musicPosition.off" },
 ] as const;
 
+function releaseDate(release: AppRelease): string {
+  if (!release.publishedAt) return "";
+  const date = new Date(release.publishedAt);
+  return Number.isNaN(date.getTime()) ? "" : date.toLocaleDateString();
+}
+
 const SETTINGS_SECTIONS = [
   { id: "appearance", key: "settings.appearance" },
   { id: "behavior", key: "settings.behavior" },
@@ -144,6 +151,9 @@ export default function SettingsPage() {
   const [integrityBusy, setIntegrityBusy] = useState(false);
   const [updateInfo, setUpdateInfo] = useState<UpdateInfo | null>(null);
   const [updateBusy, setUpdateBusy] = useState(false);
+  const [versionsOpen, setVersionsOpen] = useState(false);
+  const [pendingVersion, setPendingVersion] = useState<string | null>(null);
+  const [installingVersion, setInstallingVersion] = useState<string | null>(null);
   const [diagnosticsBusy, setDiagnosticsBusy] = useState(false);
   const [settingsQuery, setSettingsQuery] = useState("");
   const [backupBusy, setBackupBusy] = useState(false);
@@ -170,6 +180,14 @@ export default function SettingsPage() {
     queryKey: ["keyring-available"],
     queryFn: api.keyringAvailable,
     staleTime: 5 * 60_000,
+  });
+
+  const releases = useQuery({
+    queryKey: ["app-releases"],
+    queryFn: api.listAppReleases,
+    enabled: versionsOpen,
+    staleTime: 60_000,
+    retry: 1,
   });
 
   useEffect(() => {
@@ -308,6 +326,23 @@ export default function SettingsPage() {
       toastError(t, error);
     } finally {
       setUpdateBusy(false);
+    }
+  }
+
+  async function installVersion(version: string) {
+    setInstallingVersion(version);
+    setPendingVersion(null);
+    try {
+      await api.installAppVersion(version);
+      toast.success(t("settings.versionDone", { version }));
+      try {
+        await relaunch();
+      } catch {
+      }
+    } catch (error) {
+      toastError(t, error);
+    } finally {
+      setInstallingVersion(null);
     }
   }
 
@@ -1153,6 +1188,87 @@ export default function SettingsPage() {
               </p>
             ) : null}
           </div>
+
+          <div className="rounded-2xl bg-surface-low p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <p className="text-sm font-medium">{t("settings.versions")}</p>
+                <p className="max-w-[52ch] text-[11px] text-muted-foreground">
+                  {t("settings.versionsHint")}
+                </p>
+              </div>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setVersionsOpen((value) => !value)}
+              >
+                <RefreshCw className="h-3.5 w-3.5" />
+                {versionsOpen ? t("settings.versionsHide") : t("settings.versionsShow")}
+              </Button>
+            </div>
+            {versionsOpen ? (
+              releases.isPending ? (
+                <p className="mt-3 flex items-center gap-2 text-[11px] text-muted-foreground">
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  {t("common.loading")}
+                </p>
+              ) : releases.isError ? (
+                <p className="mt-3 text-[11px] text-muted-foreground">
+                  {t("settings.versionsError")}
+                </p>
+              ) : (releases.data ?? []).length === 0 ? (
+                <p className="mt-3 text-[11px] text-muted-foreground">
+                  {t("settings.versionsEmpty")}
+                </p>
+              ) : (
+                <div className="mt-3 max-h-72 space-y-1 overflow-auto pr-1 scrollbar-thin">
+                  {(releases.data ?? []).map((release) => {
+                    const current = release.version === system?.version;
+                    return (
+                      <div
+                        key={release.tag}
+                        className="flex items-center gap-2 rounded-xl bg-card px-3 py-2"
+                      >
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="text-sm font-semibold">
+                              v{release.version}
+                            </span>
+                            {current ? (
+                              <Badge variant="success" className="px-2 py-0 text-[10px]">
+                                {t("settings.versionCurrent")}
+                              </Badge>
+                            ) : null}
+                            {release.prerelease ? (
+                              <Badge variant="secondary" className="px-2 py-0 text-[10px]">
+                                {t("settings.versionBeta")}
+                              </Badge>
+                            ) : null}
+                          </div>
+                          {releaseDate(release) ? (
+                            <p className="text-[11px] text-muted-foreground">
+                              {releaseDate(release)}
+                            </p>
+                          ) : null}
+                        </div>
+                        <Button
+                          size="sm"
+                          variant={current ? "ghost" : "outline"}
+                          disabled={current || installingVersion !== null}
+                          loading={installingVersion === release.version}
+                          onClick={() => setPendingVersion(release.version)}
+                        >
+                          {current
+                            ? t("settings.versionInstalledLabel")
+                            : t("settings.versionInstall")}
+                        </Button>
+                      </div>
+                    );
+                  })}
+                </div>
+              )
+            ) : null}
+          </div>
         </CardContent>
       </Card>
 
@@ -1203,6 +1319,23 @@ export default function SettingsPage() {
           {t("common.loading")}
         </p>
       ) : null}
+
+      <ConfirmDialog
+        open={pendingVersion !== null}
+        onOpenChange={(open) => {
+          if (!open) setPendingVersion(null);
+        }}
+        title={t("settings.versionConfirmTitle")}
+        description={t("settings.versionConfirmDesc", {
+          version: pendingVersion ?? "",
+        })}
+        confirmLabel={t("settings.versionInstall")}
+        cancelLabel={t("common.cancel")}
+        loading={installingVersion !== null}
+        onConfirm={() => {
+          if (pendingVersion) void installVersion(pendingVersion);
+        }}
+      />
     </div>
   );
 }
