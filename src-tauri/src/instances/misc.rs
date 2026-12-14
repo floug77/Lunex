@@ -59,6 +59,38 @@ pub fn list_screenshots(instance: &Instance, paths: &Paths) -> Result<Vec<FileEn
     list_files(&screenshots_dir(instance, paths), &["png", "jpg", "jpeg"])
 }
 
+/// Renders a downscaled JPEG preview of a screenshot and returns it as a data
+/// URL. The path must lie inside the instance's screenshots folder.
+pub fn screenshot_thumbnail(instance: &Instance, paths: &Paths, path: &str) -> Result<String> {
+    let dir = screenshots_dir(instance, paths);
+    let base = dir
+        .canonicalize()
+        .map_err(|e| AppError::io("Не удалось открыть папку скриншотов", e))?;
+    let candidate = PathBuf::from(path)
+        .canonicalize()
+        .map_err(|e| AppError::io("Не удалось открыть скриншот", e))?;
+    if !candidate.starts_with(&base) {
+        return Err(AppError::new("path", "Файл не принадлежит скриншотам этой сборки"));
+    }
+    let metadata = std::fs::metadata(&candidate)
+        .map_err(|e| AppError::io("Не удалось прочитать скриншот", e))?;
+    if metadata.len() > 32 * 1024 * 1024 {
+        return Err(AppError::new("image", "Скриншот слишком большой"));
+    }
+    let decoded = image::open(&candidate)
+        .map_err(|e| AppError::new("image", format!("Не удалось декодировать скриншот: {e}")))?;
+    let thumb = decoded.thumbnail(720, 720);
+    let mut buffer = Vec::new();
+    let mut cursor = std::io::Cursor::new(&mut buffer);
+    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut cursor, 82)
+        .encode_image(&thumb)
+        .map_err(|e| AppError::new("image", format!("Не удалось сжать скриншот: {e}")))?;
+    Ok(format!(
+        "data:image/jpeg;base64,{}",
+        base64::engine::general_purpose::STANDARD.encode(&buffer)
+    ))
+}
+
 pub fn list_logs(instance: &Instance, paths: &Paths) -> Result<Vec<FileEntry>> {
     let mut logs = list_files(&logs_dir(instance, paths), &["log", "txt", "gz"])?;
     let crash_dir = instance.game_dir(paths).join("crash-reports");

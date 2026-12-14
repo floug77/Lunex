@@ -215,6 +215,8 @@ export const api = {
 
   listScreenshots: (instanceId: string) =>
     call<FileEntry[]>("list_screenshots", { instanceId }),
+  screenshotThumbnail: (instanceId: string, path: string) =>
+    call<string>("screenshot_thumbnail", { instanceId, path }),
   listLogs: (instanceId: string) => call<FileEntry[]>("list_logs", { instanceId }),
   readLog: (instanceId: string, path: string) =>
     call<string>("read_log", { instanceId, path }),

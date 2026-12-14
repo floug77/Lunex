@@ -785,6 +785,7 @@ const en = {
   "library.noInstancesDesc": "Create an instance to collect worlds and screenshots.",
   "library.open": "Open",
   "library.delete": "Delete",
+  "library.allInstances": "All instances",
 
   "downloads.title": "Downloads",  "downloads.idle": "No downloads",
   "downloads.idleDesc": "Everything is up to date",

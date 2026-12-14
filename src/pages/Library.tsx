@@ -7,6 +7,7 @@ import {
   Camera,
   FolderOpen,
   Globe2,
+  ImageOff,
   ScrollText,
   Search,
   Trash2,
@@ -21,6 +22,7 @@ import { EmptyState } from "@/components/common/EmptyState";
 import { api } from "@/lib/api";
 import { toastError } from "@/lib/errors";
 import { formatBytes, relativeTime } from "@/lib/format";
+import { cn } from "@/lib/utils";
 import { useAppStore } from "@/stores/app";
 
 type LibraryTab = "worlds" | "backups" | "screenshots" | "logs";
@@ -36,12 +38,45 @@ interface LibraryItem {
   path?: string;
 }
 
+function ScreenshotThumb({ item }: { item: LibraryItem }) {
+  const thumb = useQuery({
+    queryKey: ["screenshot-thumb", item.instanceId, item.path],
+    queryFn: () => api.screenshotThumbnail(item.instanceId, item.path ?? ""),
+    enabled: Boolean(item.path),
+    staleTime: Infinity,
+    gcTime: 30 * 60_000,
+    retry: 1,
+  });
+
+  if (thumb.isPending) {
+    return <div className="h-full w-full animate-pulse bg-surface-high" />;
+  }
+  if (thumb.isError || !thumb.data) {
+    return (
+      <div className="flex h-full w-full flex-col items-center justify-center gap-1.5 bg-surface-high text-muted-foreground">
+        <ImageOff className="h-5 w-5" />
+        <span className="text-[10px]">{item.label}</span>
+      </div>
+    );
+  }
+  return (
+    <img
+      src={thumb.data}
+      alt={item.label}
+      loading="lazy"
+      draggable={false}
+      className="h-full w-full object-cover"
+    />
+  );
+}
+
 export default function Library() {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const instances = useAppStore((state) => state.instances);
   const [tab, setTab] = useState<LibraryTab>("worlds");
   const [query, setQuery] = useState("");
+  const [selectedInstances, setSelectedInstances] = useState<string[]>([]);
 
   const library = useQuery({
     queryKey: ["library", instances.map((item) => item.id).join(",")],
@@ -99,17 +134,19 @@ export default function Library() {
       );
     }
     if (tab === "screenshots") {
-      return data.flatMap(({ instance, screenshots }) =>
-        screenshots.map((shot) => ({
-          key: `${instance.id}:shot:${shot.path}`,
-          instanceId: instance.id,
-          instanceName: instance.name,
-          label: shot.name,
-          size: shot.size,
-          date: shot.modified,
-          path: shot.path,
-        })),
-      );
+      return data
+        .flatMap(({ instance, screenshots }) =>
+          screenshots.map((shot) => ({
+            key: `${instance.id}:shot:${shot.path}`,
+            instanceId: instance.id,
+            instanceName: instance.name,
+            label: shot.name,
+            size: shot.size,
+            date: shot.modified,
+            path: shot.path,
+          })),
+        )
+        .sort((a, b) => (b.date ?? 0) - (a.date ?? 0));
     }
     return data.flatMap(({ instance, logs }) =>
       logs.map((log) => ({
@@ -126,13 +163,17 @@ export default function Library() {
 
   const filtered = useMemo(() => {
     const needle = query.trim().toLowerCase();
-    if (!needle) return items;
-    return items.filter(
+    const visible =
+      tab === "screenshots" && selectedInstances.length > 0
+        ? items.filter((item) => selectedInstances.includes(item.instanceId))
+        : items;
+    if (!needle) return visible;
+    return visible.filter(
       (item) =>
         item.label.toLowerCase().includes(needle) ||
         item.instanceName.toLowerCase().includes(needle),
     );
-  }, [items, query]);
+  }, [items, query, tab, selectedInstances]);
 
   const grouped = useMemo(() => {
     const map = new Map<string, LibraryItem[]>();
@@ -203,6 +244,53 @@ export default function Library() {
         </div>
       </div>
 
+      {tab === "screenshots" && instances.length > 0 ? (
+        <div className="flex flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => setSelectedInstances([])}
+            className={cn(
+              "inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[12px] font-semibold transition-colors",
+              selectedInstances.length === 0
+                ? "bg-secondary text-secondary-foreground"
+                : "bg-surface-high text-muted-foreground hover:text-foreground",
+            )}
+          >
+            {t("library.allInstances")}
+          </button>
+          {instances.map((instance) => {
+            const active = selectedInstances.includes(instance.id);
+            return (
+              <button
+                key={instance.id}
+                type="button"
+                onClick={() =>
+                  setSelectedInstances((current) =>
+                    current.includes(instance.id)
+                      ? current.filter((id) => id !== instance.id)
+                      : [...current, instance.id],
+                  )
+                }
+                className={cn(
+                  "inline-flex max-w-[220px] items-center gap-1.5 rounded-full px-3 py-1.5 text-[12px] font-semibold transition-colors",
+                  active
+                    ? "bg-secondary text-secondary-foreground"
+                    : "bg-surface-high text-muted-foreground hover:text-foreground",
+                )}
+              >
+                <span
+                  className={cn(
+                    "h-1.5 w-1.5 shrink-0 rounded-full",
+                    active ? "bg-primary" : "bg-outline",
+                  )}
+                />
+                <span className="truncate">{instance.name}</span>
+              </button>
+            );
+          })}
+        </div>
+      ) : null}
+
       {instances.length === 0 ? (
         <EmptyState
           icon={Globe2}
@@ -215,20 +303,57 @@ export default function Library() {
           }
         />
       ) : library.isPending ? (
-        <div className="space-y-2">
-          {[0, 1, 2].map((index) => (
-            <div
-              key={index}
-              className="h-[68px] animate-pulse rounded-2xl bg-surface-low"
-            />
-          ))}
-        </div>
+        tab === "screenshots" ? (
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+            {[0, 1, 2, 3, 4, 5].map((index) => (
+              <div
+                key={index}
+                className="aspect-video animate-pulse rounded-2xl bg-surface-low"
+              />
+            ))}
+          </div>
+        ) : (
+          <div className="space-y-2">
+            {[0, 1, 2].map((index) => (
+              <div
+                key={index}
+                className="h-[68px] animate-pulse rounded-2xl bg-surface-low"
+              />
+            ))}
+          </div>
+        )
       ) : filtered.length === 0 ? (
         <EmptyState
           icon={Search}
           title={t("library.empty")}
           description={t("library.emptyDesc")}
         />
+      ) : tab === "screenshots" ? (
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          {filtered.map((item) => (
+            <button
+              key={item.key}
+              type="button"
+              onClick={() => void reveal(item)}
+              title={item.label}
+              className="group overflow-hidden rounded-2xl bg-card text-left ring-1 ring-outline-variant/40 hover:ring-primary/40"
+            >
+              <div className="aspect-video w-full overflow-hidden bg-surface-high">
+                <ScreenshotThumb item={item} />
+              </div>
+              <div className="space-y-1 p-3">
+                <p className="truncate text-sm font-semibold">{item.label}</p>
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-muted-foreground">
+                  <Badge variant="secondary" className="px-2 py-0 text-[10px]">
+                    {item.instanceName}
+                  </Badge>
+                  {item.size !== undefined ? <span>{formatBytes(item.size)}</span> : null}
+                  {item.date ? <span>{relativeTime(item.date)}</span> : null}
+                </div>
+              </div>
+            </button>
+          ))}
+        </div>
       ) : (
         <div className="space-y-5">
           {Array.from(grouped.entries()).map(([instanceId, list]) => (

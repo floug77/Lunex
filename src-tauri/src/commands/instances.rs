@@ -943,6 +943,17 @@ pub fn list_screenshots(
 }
 
 #[tauri::command]
+pub fn screenshot_thumbnail(
+    state: State<'_, AppState>,
+    instance_id: String,
+    path: String,
+) -> Result<String> {
+    let paths = state.paths();
+    let instance = instances::load_instance(&paths, &instance_id)?;
+    misc::screenshot_thumbnail(&instance, &paths, &path)
+}
+
+#[tauri::command]
 pub fn list_logs(state: State<'_, AppState>, instance_id: String) -> Result<Vec<misc::FileEntry>> {
     let paths = state.paths();
     let instance = instances::load_instance(&paths, &instance_id)?;

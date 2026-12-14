@@ -391,6 +391,7 @@ pub fn run() {
             commands::instances::delete_server,
             commands::instances::ping_server,
             commands::instances::list_screenshots,
+            commands::instances::screenshot_thumbnail,
             commands::instances::list_logs,
             commands::instances::read_log,
             commands::instances::delete_log,

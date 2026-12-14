@@ -785,6 +785,7 @@ const ru = {
   "library.noInstancesDesc": "Создайте сборку, чтобы собирать миры и скриншоты.",
   "library.open": "Открыть",
   "library.delete": "Удалить",
+  "library.allInstances": "Все сборки",
 
   "downloads.title": "Загрузки",
   "downloads.idle": "Нет загрузок",
