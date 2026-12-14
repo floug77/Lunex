@@ -93,9 +93,7 @@ fn sync_lunex_skins(state: &AppState, enabled: bool) {
         crate::state::db::list_accounts(&connection)
             .unwrap_or_default()
             .into_iter()
-            .filter(|account| {
-                account.kind == "offline" && account.lunex_account_id.is_some()
-            })
+            .filter(|account| account.kind == "offline")
             .collect::<Vec<_>>()
     };
     if accounts.is_empty() {
@@ -106,9 +104,7 @@ fn sync_lunex_skins(state: &AppState, enabled: bool) {
             return;
         };
         for account in accounts {
-            let Some(session) = crate::lunex_account::load_session(&paths, &account.id) else {
-                continue;
-            };
+            let session = crate::lunex_account::load_session(&paths, &account.id);
             let result = if enabled {
                 let skin_file = crate::commands::auth::local_skin_file(&paths, &account.id);
                 crate::skins_service::ensure_published(
@@ -118,17 +114,17 @@ fn sync_lunex_skins(state: &AppState, enabled: bool) {
                     &account.username,
                     &account.skin_model,
                     &skin_file,
-                    &session,
+                    session.as_deref(),
                 )
                 .await
                 .map(|_| ())
             } else {
-                crate::skins_service::unpublish_offline(
+                crate::skins_service::unpublish_offline_auto(
                     &client,
                     &paths,
                     &url,
                     &account.username,
-                    &session,
+                    session.as_deref(),
                 )
                 .await
             };

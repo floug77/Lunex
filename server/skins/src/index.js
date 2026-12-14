@@ -23,6 +23,8 @@
  *   GET  /reset-password?token=                       Password reset page
  *   POST /api/skin                                    Publish a skin (Bearer session)
  *   DELETE /api/skin                                  Remove a published skin (Bearer session)
+ *   POST /api/skin/offline                            Publish an offline nickname's skin
+ *   DELETE /api/skin/offline?name=                    Remove an offline nickname's skin
  *   GET  /health                                      Liveness probe
  *
  * Profiles that are not published in Lunex Skins are resolved through Mojang
@@ -192,6 +194,14 @@ async function route(request, env) {
 
   if (request.method === "DELETE" && path === "/api/skin") {
     return unpublish(request, env);
+  }
+
+  if (request.method === "POST" && path === "/api/skin/offline") {
+    return uploadOffline(request, env);
+  }
+
+  if (request.method === "DELETE" && path === "/api/skin/offline") {
+    return unpublishOffline(request, env);
   }
 
   return json({ error: "not_found", errorMessage: "Unknown endpoint" }, 404);
@@ -1362,11 +1372,17 @@ async function gallery(request, env) {
   }
 
   const rows = await env.DB.prepare(
-    `SELECT s.account_id, s.hash, s.model, s.updated_at, a.name
-     FROM skins s JOIN accounts a ON a.id = s.account_id
-     WHERE s.hidden = 0
-       AND (s.updated_at < ?1 OR (s.updated_at = ?1 AND s.account_id < ?2))
-     ORDER BY s.updated_at DESC, s.account_id DESC
+    `SELECT account_id, hash, model, updated_at, name FROM (
+       SELECT s.account_id AS account_id, s.hash AS hash, s.model AS model,
+              s.updated_at AS updated_at, a.name AS name
+       FROM skins s JOIN accounts a ON a.id = s.account_id
+       WHERE s.hidden = 0
+       UNION ALL
+       SELECT uuid AS account_id, hash, model, updated_at, name
+       FROM offline_skins
+     )
+     WHERE updated_at < ?1 OR (updated_at = ?1 AND account_id < ?2)
+     ORDER BY updated_at DESC, account_id DESC
      LIMIT ?3`,
   )
     .bind(updatedAt, accountId, limit + 1)
@@ -1411,42 +1427,7 @@ async function upload(request, env) {
   }
 
   const model = body.model === "slim" ? "slim" : "default";
-  if (typeof body.image !== "string" || body.image.length === 0) {
-    throw new HttpError(400, "invalid_image", "Не передано изображение скина.");
-  }
-  // Reject oversized payloads before allocating the decoded buffer.
-  if (body.image.length > Math.ceil((MAX_SKIN_BYTES * 4) / 3) + 8) {
-    throw new HttpError(
-      413,
-      "invalid_image",
-      `Размер PNG должен быть от 1 до ${MAX_SKIN_BYTES} байт.`,
-    );
-  }
-
-  let decoded;
-  try {
-    decoded = base64ToBytes(body.image);
-  } catch {
-    throw new HttpError(400, "invalid_image", "Скин должен быть base64 PNG.");
-  }
-  if (decoded.length === 0 || decoded.length > MAX_SKIN_BYTES) {
-    throw new HttpError(
-      413,
-      "invalid_image",
-      `Размер PNG должен быть от 1 до ${MAX_SKIN_BYTES} байт.`,
-    );
-  }
-
-  let sanitized;
-  try {
-    sanitized = sanitizePng(decoded);
-  } catch (error) {
-    throw new HttpError(
-      400,
-      "invalid_image",
-      error instanceof Error ? error.message : "Некорректный PNG.",
-    );
-  }
+  const sanitized = decodeSkinImage(body);
 
   const uuid = offlineUuid(name);
   const hash = await sha256Hex(sanitized);
@@ -1476,8 +1457,172 @@ async function upload(request, env) {
   )
     .bind(auth.account.id, hash, model, now)
     .run();
+  // A nickname can be registered after it was published anonymously.
+  await env.DB.prepare("DELETE FROM offline_skins WHERE name_key = ?1")
+    .bind(auth.account.name_key)
+    .run();
 
   return json({ ok: true, uuid, hash });
+}
+
+/**
+ * Decodes and sanitizes the PNG payload shared by the authenticated and the
+ * offline publish endpoints.
+ */
+function decodeSkinImage(body) {
+  if (typeof body.image !== "string" || body.image.length === 0) {
+    throw new HttpError(400, "invalid_image", "Не передано изображение скина.");
+  }
+  // Reject oversized payloads before allocating the decoded buffer.
+  if (body.image.length > Math.ceil((MAX_SKIN_BYTES * 4) / 3) + 8) {
+    throw new HttpError(
+      413,
+      "invalid_image",
+      `Размер PNG должен быть от 1 до ${MAX_SKIN_BYTES} байт.`,
+    );
+  }
+
+  let decoded;
+  try {
+    decoded = base64ToBytes(body.image);
+  } catch {
+    throw new HttpError(400, "invalid_image", "Скин должен быть base64 PNG.");
+  }
+  if (decoded.length === 0 || decoded.length > MAX_SKIN_BYTES) {
+    throw new HttpError(
+      413,
+      "invalid_image",
+      `Размер PNG должен быть от 1 до ${MAX_SKIN_BYTES} байт.`,
+    );
+  }
+
+  try {
+    return sanitizePng(decoded);
+  } catch (error) {
+    throw new HttpError(
+      400,
+      "invalid_image",
+      error instanceof Error ? error.message : "Некорректный PNG.",
+    );
+  }
+}
+
+/**
+ * Publishes the skin of an offline account without a Lunex registration.
+ *
+ * Offline nicknames already have deterministic UUIDs, so the service only
+ * needs the nickname and the PNG. Registered nicknames are intentionally
+ * rejected so a stranger cannot overwrite the skin of a real Lunex account.
+ */
+async function uploadOffline(request, env) {
+  const body = await jsonBody(request);
+  const name = cleanName(body.name);
+  const nameKey = name.toLowerCase();
+  const model = body.model === "slim" ? "slim" : "default";
+  const ip = clientIp(request);
+
+  const registered = await env.DB.prepare(
+    "SELECT 1 AS found FROM accounts WHERE name_key = ?1",
+  )
+    .bind(nameKey)
+    .first();
+  if (registered) {
+    throw new HttpError(
+      403,
+      "nickname_registered",
+      "Этот ник закреплён за аккаунтом Lunex. Войдите, чтобы обновить скин.",
+    );
+  }
+
+  const allowed =
+    (await allowAttempt(env, `skin-offline-ip:${ip}`, 30, 60 * 60 * 1000)) &&
+    (await allowAttempt(env, `skin-offline-name:${nameKey}`, 10, 60 * 60 * 1000));
+  if (!allowed) {
+    throw new HttpError(
+      429,
+      "rate_limited",
+      "Слишком много обновлений скина. Попробуйте позже.",
+    );
+  }
+
+  const sanitized = decodeSkinImage(body);
+  const uuid = offlineUuid(name);
+  const hash = await sha256Hex(sanitized);
+  const now = Date.now();
+
+  await env.SKINS.put(`texture:${hash}`, sanitized, {
+    metadata: { contentType: "image/png" },
+  });
+  await env.SKINS.put(
+    `profile:${uuid}`,
+    JSON.stringify({ name, model, hash, updatedAt: now }),
+  );
+  await env.SKINS.put(`name:${nameKey}`, uuid);
+  await env.DB.prepare(
+    "DELETE FROM offline_skins WHERE name_key = ?1 AND uuid <> ?2",
+  )
+    .bind(nameKey, uuid)
+    .run();
+  await env.DB.prepare(
+    `INSERT INTO offline_skins (uuid, name, name_key, hash, model, updated_at)
+     VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+     ON CONFLICT(uuid) DO UPDATE SET
+       name = excluded.name,
+       name_key = excluded.name_key,
+       hash = excluded.hash,
+       model = excluded.model,
+       updated_at = excluded.updated_at`,
+  )
+    .bind(uuid, name, nameKey, hash, model, now)
+    .run();
+
+  return json({ ok: true, uuid, hash });
+}
+
+/** Removes an anonymously published offline skin. */
+async function unpublishOffline(request, env) {
+  let name = "";
+  try {
+    const url = new URL(request.url);
+    name = url.searchParams.get("name") || "";
+    if (!name) {
+      const body = await request.json();
+      name = typeof body?.name === "string" ? body.name : "";
+    }
+  } catch {
+    name = "";
+  }
+  const clean = cleanName(name);
+  const nameKey = clean.toLowerCase();
+  const uuid = offlineUuid(clean);
+
+  const row = await env.DB.prepare(
+    "SELECT hash FROM offline_skins WHERE uuid = ?1",
+  )
+    .bind(uuid)
+    .first();
+  if (!row) return json({ ok: true });
+
+  await env.DB.prepare("DELETE FROM offline_skins WHERE uuid = ?1")
+    .bind(uuid)
+    .run();
+  await env.SKINS.delete(`profile:${uuid}`);
+  const mapped = await env.SKINS.get(`name:${nameKey}`);
+  if (mapped === uuid) {
+    await env.SKINS.delete(`name:${nameKey}`);
+  }
+  const other = await env.DB.prepare(
+    `SELECT 1 AS used FROM skins WHERE hash = ?1
+     UNION ALL
+     SELECT 1 AS used FROM offline_skins WHERE hash = ?1
+     LIMIT 1`,
+  )
+    .bind(row.hash)
+    .first();
+  if (!other) {
+    await env.SKINS.delete(`texture:${row.hash}`);
+  }
+  return json({ ok: true });
 }
 
 /**

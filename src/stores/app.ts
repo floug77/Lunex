@@ -85,7 +85,7 @@ function applyCustomAccent(hex: string | undefined, dark: boolean): boolean {
   const hue = neutral ? 0 : h;
   const chroma = neutral ? 0 : clamp(s, 24, 96);
   const primaryLight = neutral ? clamp(l, 4, 42) : clamp(l, 24, 46);
-  const primaryDark = neutral ? clamp(l + 72, 66, 86) : clamp(l + 32, 66, 82);
+  const primaryDark = neutral ? clamp(l + 72, 66, 86) : clamp(l + 22, 58, 76);
   const vars: Record<string, string> = dark
     ? {
         "--primary": `${hue} ${neutral ? 0 : clamp(s - 6, 42, 82)}% ${primaryDark}%`,

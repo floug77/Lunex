@@ -206,12 +206,7 @@ pub async fn publish_offline(
     bytes: &[u8],
     session: &str,
 ) -> Result<()> {
-    use base64::Engine;
-
-    let payload = serde_json::json!({
-        "model": if model == "slim" { "slim" } else { "default" },
-        "image": base64::engine::general_purpose::STANDARD.encode(bytes),
-    });
+    let payload = skin_payload(username, model, bytes);
     let response = http
         .post(format!("{url}/api/skin"))
         .bearer_auth(session)
@@ -220,7 +215,45 @@ pub async fn publish_offline(
         .send()
         .await
         .map_err(|e| AppError::http("Не удалось опубликовать скин в Lunex Skins", e))?;
+    finish_publish(response, paths, username, bytes).await
+}
 
+/// Publishes an offline nickname without a Lunex registration.
+pub async fn publish_offline_anonymous(
+    http: &reqwest::Client,
+    paths: &Paths,
+    url: &str,
+    username: &str,
+    model: &str,
+    bytes: &[u8],
+) -> Result<()> {
+    let payload = skin_payload(username, model, bytes);
+    let response = http
+        .post(format!("{url}/api/skin/offline"))
+        .json(&payload)
+        .timeout(std::time::Duration::from_secs(30))
+        .send()
+        .await
+        .map_err(|e| AppError::http("Не удалось опубликовать скин в Lunex Skins", e))?;
+    finish_publish(response, paths, username, bytes).await
+}
+
+fn skin_payload(username: &str, model: &str, bytes: &[u8]) -> serde_json::Value {
+    use base64::Engine;
+
+    serde_json::json!({
+        "name": username,
+        "model": if model == "slim" { "slim" } else { "default" },
+        "image": base64::engine::general_purpose::STANDARD.encode(bytes),
+    })
+}
+
+async fn finish_publish(
+    response: reqwest::Response,
+    paths: &Paths,
+    username: &str,
+    bytes: &[u8],
+) -> Result<()> {
     if !response.status().is_success() {
         let status = response.status();
         let message = response
@@ -240,6 +273,24 @@ pub async fn publish_offline(
     Ok(())
 }
 
+/// Publishes with the account session when present, otherwise anonymously.
+pub async fn publish_offline_auto(
+    http: &reqwest::Client,
+    paths: &Paths,
+    url: &str,
+    username: &str,
+    model: &str,
+    bytes: &[u8],
+    session: Option<&str>,
+) -> Result<()> {
+    match session {
+        Some(session) => {
+            publish_offline(http, paths, url, username, model, bytes, session).await
+        }
+        None => publish_offline_anonymous(http, paths, url, username, model, bytes).await,
+    }
+}
+
 /// Removes the published nickname from the service and forgets the local
 /// "already published" marker. Safe to call when nothing was published.
 pub async fn unpublish_offline(
@@ -256,6 +307,31 @@ pub async fn unpublish_offline(
         .send()
         .await
         .map_err(|e| AppError::http("Не удалось убрать скин из Lunex Skins", e))?;
+    finish_unpublish(response, paths, username).await
+}
+
+/// Removes an anonymously published offline skin.
+pub async fn unpublish_offline_anonymous(
+    http: &reqwest::Client,
+    paths: &Paths,
+    url: &str,
+    username: &str,
+) -> Result<()> {
+    let response = http
+        .delete(format!("{url}/api/skin/offline"))
+        .query(&[("name", username)])
+        .timeout(std::time::Duration::from_secs(20))
+        .send()
+        .await
+        .map_err(|e| AppError::http("Не удалось убрать скин из Lunex Skins", e))?;
+    finish_unpublish(response, paths, username).await
+}
+
+async fn finish_unpublish(
+    response: reqwest::Response,
+    paths: &Paths,
+    username: &str,
+) -> Result<()> {
     if !response.status().is_success() {
         let status = response.status();
         let message = response
@@ -270,6 +346,20 @@ pub async fn unpublish_offline(
     Ok(())
 }
 
+/// Removes with the account session when present, otherwise anonymously.
+pub async fn unpublish_offline_auto(
+    http: &reqwest::Client,
+    paths: &Paths,
+    url: &str,
+    username: &str,
+    session: Option<&str>,
+) -> Result<()> {
+    match session {
+        Some(session) => unpublish_offline(http, paths, url, username, session).await,
+        None => unpublish_offline_anonymous(http, paths, url, username).await,
+    }
+}
+
 /// Publishes the local skin at most once per content hash.
 pub async fn ensure_published(
     http: &reqwest::Client,
@@ -278,7 +368,7 @@ pub async fn ensure_published(
     username: &str,
     model: &str,
     skin_file: &Path,
-    session: &str,
+    session: Option<&str>,
 ) -> Result<bool> {
     let bytes = match std::fs::read(skin_file) {
         Ok(bytes) => bytes,
@@ -291,7 +381,7 @@ pub async fn ensure_published(
             return Ok(false);
         }
     }
-    publish_offline(http, paths, url, username, model, &bytes, session).await?;
+    publish_offline_auto(http, paths, url, username, model, &bytes, session).await?;
     Ok(true)
 }
 

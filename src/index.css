@@ -55,30 +55,30 @@
     --popover: 0 0% 12%;
     --popover-foreground: 0 0% 92%;
 
-    --primary: 140 62% 70%;
+    --primary: 146 72% 58%;
     --primary-foreground: 145 85% 8%;
-    --primary-container: 145 78% 20%;
+    --primary-container: 145 70% 22%;
     --on-primary-container: 140 80% 88%;
 
-    --secondary: 0 0% 20%;
-    --secondary-foreground: 0 0% 90%;
-    --secondary-container: 0 0% 20%;
-    --on-secondary-container: 0 0% 90%;
+    --secondary: 143 32% 21%;
+    --secondary-foreground: 140 70% 88%;
+    --secondary-container: 143 36% 23%;
+    --on-secondary-container: 140 75% 88%;
 
     --tertiary-container: 210 55% 25%;
     --on-tertiary-container: 205 100% 90%;
 
     --muted: 0 0% 15%;
     --muted-foreground: 0 0% 64%;
-    --accent: 0 0% 18%;
-    --accent-foreground: 0 0% 92%;
+    --accent: 146 18% 18%;
+    --accent-foreground: 140 30% 92%;
 
     --destructive: 4 62% 58%;
     --destructive-foreground: 0 0% 100%;
 
     --border: 0 0% 22%;
     --input: 0 0% 23%;
-    --ring: 140 62% 70%;
+    --ring: 146 72% 58%;
     --sidebar: 0 0% 6%;
 
     --surface-container-low: 0 0% 9%;
@@ -322,6 +322,52 @@
     animation: md3-page 0.32s cubic-bezier(0.2, 0, 0, 1) both;
   }
 
+  .md3-dialog-overlay[data-state="open"] {
+    animation: md3-overlay-in 0.24s ease-out both;
+  }
+  .md3-dialog-overlay[data-state="closed"] {
+    animation: md3-overlay-out 0.18s ease-in both;
+  }
+
+  .md3-dialog-content {
+    transform: translate(-50%, -50%);
+  }
+  .md3-dialog-content[data-state="open"] {
+    animation: md3-dialog-in 0.34s cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+  .md3-dialog-content[data-state="closed"] {
+    animation: md3-dialog-out 0.18s cubic-bezier(0.4, 0, 1, 1) both;
+  }
+
+  .md3-popover {
+    transform-origin: var(
+      --radix-dropdown-menu-content-transform-origin,
+      var(
+        --radix-select-content-transform-origin,
+        var(--radix-popper-transform-origin, center)
+      )
+    );
+    --md3-pop-shift: 6px;
+  }
+  .md3-popover[data-side="top"] {
+    --md3-pop-shift: -6px;
+  }
+  .md3-popover[data-side="left"] {
+    --md3-pop-shift: 6px;
+  }
+  .md3-popover[data-state="open"] {
+    animation: md3-pop-in 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+  .md3-popover[data-state="closed"] {
+    animation: md3-pop-out 0.14s cubic-bezier(0.4, 0, 1, 1) both;
+  }
+
+  .md3-side-panel {
+    transition:
+      transform 0.36s cubic-bezier(0.22, 1, 0.36, 1),
+      opacity 0.24s ease-out;
+  }
+
   .md3-stagger > * {
     animation: md3-rise 0.45s cubic-bezier(0.2, 0, 0, 1) both;
   }
@@ -520,6 +566,76 @@
   to {
     opacity: 1;
     transform: translateY(0);
+  }
+}
+
+@keyframes md3-overlay-in {
+  from {
+    opacity: 0;
+    backdrop-filter: blur(0px);
+  }
+  to {
+    opacity: 1;
+    backdrop-filter: blur(3px);
+  }
+}
+
+@keyframes md3-overlay-out {
+  from {
+    opacity: 1;
+    backdrop-filter: blur(3px);
+  }
+  to {
+    opacity: 0;
+    backdrop-filter: blur(0px);
+  }
+}
+
+@keyframes md3-dialog-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, calc(-50% + 14px)) scale(0.92);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+  }
+}
+
+@keyframes md3-dialog-out {
+  from {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translate(-50%, calc(-50% + 8px)) scale(0.95);
+  }
+}
+
+@keyframes md3-pop-in {
+  from {
+    opacity: 0;
+    scale: 0.94;
+    translate: 0 var(--md3-pop-shift);
+  }
+  to {
+    opacity: 1;
+    scale: 1;
+    translate: 0 0;
+  }
+}
+
+@keyframes md3-pop-out {
+  from {
+    opacity: 1;
+    scale: 1;
+    translate: 0 0;
+  }
+  to {
+    opacity: 0;
+    scale: 0.96;
+    translate: 0 calc(var(--md3-pop-shift) * 0.5);
   }
 }
 

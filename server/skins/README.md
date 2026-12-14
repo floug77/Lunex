@@ -34,6 +34,8 @@ the gallery. The free tier is enough for a small launcher.
 - `GET` и `POST /reset-password?token=` — страница и обработка нового пароля.
 - `POST /api/skin` — публикация скина (Bearer-токен).
 - `DELETE /api/skin` — снятие опубликованного скина (Bearer-токен).
+- `POST /api/skin/offline` — публикация скина офлайн-ника без регистрации.
+- `DELETE /api/skin/offline?name=` — снятие скина офлайн-ника.
 - `GET /health` — проверка живости.
 
 Скин привязан к офлайн-UUID (`UUID.nameUUIDFromBytes("OfflinePlayer:" + ник)`),

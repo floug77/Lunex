@@ -66,8 +66,10 @@ export function DownloadsPanel() {
       ) : null}
       <aside
         className={cn(
-          "fixed bottom-3 right-3 top-3 z-40 flex w-[392px] max-w-[94vw] flex-col rounded-[28px] bg-surface-low shadow-2xl transition-transform duration-300 ease-[cubic-bezier(0.2,0,0,1)]",
-          open ? "translate-x-0" : "translate-x-[112%]",
+          "md3-side-panel fixed bottom-3 right-3 top-3 z-40 flex w-[392px] max-w-[94vw] flex-col rounded-[28px] bg-surface-low shadow-2xl",
+          open
+            ? "translate-x-0 opacity-100"
+            : "pointer-events-none translate-x-[112%] opacity-0",
         )}
         aria-hidden={!open}
       >

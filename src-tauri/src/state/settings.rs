@@ -83,7 +83,7 @@ impl Default for Settings {
             show_old_versions: false,
             onboarded: false,
             active_account: None,
-            lunex_skins: false,
+            lunex_skins: true,
             skin_service_url: String::new(),
         }
     }
@@ -116,6 +116,7 @@ impl Settings {
         let result = match serde_json::from_str::<Settings>(&raw) {
             Ok(mut settings) => {
                 settings.sanitize();
+                Self::migrate_skin_sharing(&file, &mut settings);
                 Ok(settings)
             }
             Err(error) => {
@@ -138,6 +139,23 @@ impl Settings {
         result
     }
 
+    /// Enables skin sharing exactly once for installations updated from 1.5.5,
+    /// where the option was forced off and had no toggle.
+    fn migrate_skin_sharing(file: &std::path::Path, settings: &mut Settings) {
+        let Some(root) = file.parent() else {
+            return;
+        };
+        let marker = root.join("skins-sharing-enabled");
+        if marker.exists() {
+            return;
+        }
+        if !settings.lunex_skins {
+            settings.lunex_skins = true;
+            let _ = settings.save();
+        }
+        let _ = std::fs::write(&marker, b"1");
+    }
+
     pub fn save(&self) -> Result<()> {
         let file = Paths::settings_file()?;
         let json = serde_json::to_string_pretty(self)?;
@@ -147,9 +165,6 @@ impl Settings {
     }
 
     pub fn sanitize(&mut self) {
-        // Conversions to the Lunex service are disabled while the launcher
-        // runs in offline-only mode.
-        self.lunex_skins = false;
         if self.download_threads == 0 {
             self.download_threads = 8;
         }

@@ -680,6 +680,12 @@ export default function SettingsPage() {
             checked={form.discordRpc}
             onChange={(checked) => void commit({ discordRpc: checked })}
           />
+          <ToggleRow
+            label={t("settings.lunexSkins")}
+            description={t("settings.lunexSkinsHint")}
+            checked={form.lunexSkins}
+            onChange={(checked) => void commit({ lunexSkins: checked })}
+          />
         </CardContent>
       </Card>
 

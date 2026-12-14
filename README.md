@@ -14,7 +14,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-1.5.5-2ea043?style=flat-square" alt="Version 1.5.5">
+  <img src="https://img.shields.io/badge/version-1.5.6-2ea043?style=flat-square" alt="Version 1.5.6">
   <img src="https://img.shields.io/badge/platform-Windows-0078D4?style=flat-square" alt="Windows">
   <img src="https://img.shields.io/badge/Tauri-2-24C8DB?style=flat-square" alt="Tauri 2">
   <img src="https://img.shields.io/badge/React-18-61DAFB?style=flat-square" alt="React 18">

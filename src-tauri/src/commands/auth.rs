@@ -244,6 +244,7 @@ pub fn rename_offline_account(
     let uuid = offline::offline_uuid(&username);
     let new_id = format!("offline:{uuid}");
     let mut updated = old;
+    let previous_name = updated.username.clone();
     updated.id = new_id.clone();
     updated.username = username;
     updated.uuid = uuid;
@@ -266,6 +267,29 @@ pub fn rename_offline_account(
     }
     crate::lunex_account::delete_session(&paths, &account_id);
     crate::lunex_account::delete_launcher_session_if(&paths, &account_id);
+    crate::skins_service::forget_published(&paths, &previous_name);
+    crate::skins_service::forget_published(&paths, &updated.username);
+
+    if state.settings().lunex_skins {
+        let paths = paths.clone();
+        let settings = state.settings();
+        let client = state.client();
+        tauri::async_runtime::spawn(async move {
+            let Some(url) = crate::skins_service::resolve(&client, &settings).await else {
+                return;
+            };
+            if let Err(error) = crate::skins_service::unpublish_offline_anonymous(
+                &client,
+                &paths,
+                &url,
+                &previous_name,
+            )
+            .await
+            {
+                tracing::warn!("Старый скин не убран из Lunex Skins: {}", error.log_line());
+            }
+        });
+    }
 
     if was_active {
         activate(&state, &new_id)?;
@@ -1006,23 +1030,22 @@ async fn apply_skin_bytes(
             None
         };
         if let Some(url) = &lunex_url {
-            if let Some(token) = crate::lunex_account::load_session(&paths, account_id) {
-                match crate::skins_service::publish_offline(
-                    &state.client(),
-                    &paths,
-                    url,
-                    &session.account.username,
-                    variant,
-                    &bytes,
-                    &token,
-                )
-                .await
-                {
-                    Ok(()) => lunex_published = true,
-                    Err(error) => {
-                        tracing::warn!("Публикация скина в Lunex Skins: {}", error.log_line());
-                        lunex_message = Some(error.message);
-                    }
+            let token = crate::lunex_account::load_session(&paths, account_id);
+            match crate::skins_service::publish_offline_auto(
+                &state.client(),
+                &paths,
+                url,
+                &session.account.username,
+                variant,
+                &bytes,
+                token.as_deref(),
+            )
+            .await
+            {
+                Ok(()) => lunex_published = true,
+                Err(error) => {
+                    tracing::warn!("Публикация скина в Lunex Skins: {}", error.log_line());
+                    lunex_message = Some(error.message);
                 }
             }
         }

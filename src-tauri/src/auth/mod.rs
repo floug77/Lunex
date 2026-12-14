@@ -104,25 +104,19 @@ pub fn remove_account(state: &AppState, account_id: &str) -> Result<()> {
             let _ = std::fs::remove_file(skin);
         }
         let settings = state.settings();
-        if account.kind == "offline"
-            && account.lunex_account_id.is_some()
-            && settings.lunex_skins
-        {
+        if account.kind == "offline" && settings.lunex_skins {
             let client = state.client();
             {
                 tauri::async_runtime::spawn(async move {
                     let Some(url) = crate::skins_service::resolve(&client, &settings).await else {
                         return;
                     };
-                    let Some(session) = session else {
-                        return;
-                    };
-                    if let Err(error) = crate::skins_service::unpublish_offline(
+                    if let Err(error) = crate::skins_service::unpublish_offline_auto(
                         &client,
                         &paths,
                         &url,
                         &account.username,
-                        &session,
+                        session.as_deref(),
                     )
                     .await
                     {
