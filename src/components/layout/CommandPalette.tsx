@@ -59,7 +59,17 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
 
   const [query, setQuery] = useState("");
   const [activeIndex, setActiveIndex] = useState(0);
+  const [mounted, setMounted] = useState(open);
   const inputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (open) {
+      setMounted(true);
+      return;
+    }
+    const timer = setTimeout(() => setMounted(false), 180);
+    return () => clearTimeout(timer);
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
@@ -241,7 +251,7 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
       ?.scrollIntoView({ block: "nearest" });
   }, [safeIndex]);
 
-  if (!open) return null;
+  if (!mounted) return null;
 
   const groupLabel: Record<PaletteItem["group"], string> = {
     action: t("palette.actions"),
@@ -252,7 +262,8 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
 
   return (
     <div
-      className="fixed inset-0 z-[120] flex items-start justify-center bg-black/40 px-4 pt-[12vh] backdrop-blur-sm"
+      className="md3-fade-overlay fixed inset-0 z-[120] flex items-start justify-center bg-black/40 px-4 pt-[12vh] backdrop-blur-sm"
+      data-state={open ? "open" : "closed"}
       onMouseDown={close}
       role="presentation"
     >
@@ -260,7 +271,8 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
         role="dialog"
         aria-modal="true"
         aria-label={t("palette.title")}
-        className="md3-rise w-full max-w-xl overflow-hidden rounded-[28px] bg-popover shadow-[0_28px_80px_-24px_rgb(16_24_16_/_0.55)] ring-1 ring-outline-variant/60"
+        className="md3-fade-window w-full max-w-xl overflow-hidden rounded-[28px] bg-popover shadow-[0_28px_80px_-24px_rgb(16_24_16_/_0.55)] ring-1 ring-outline-variant/60"
+        data-state={open ? "open" : "closed"}
         onMouseDown={(event) => event.stopPropagation()}
       >
         <div className="relative border-b border-outline-variant/50">

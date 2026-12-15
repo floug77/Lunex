@@ -322,44 +322,39 @@
     animation: md3-page 0.32s cubic-bezier(0.2, 0, 0, 1) both;
   }
 
-  .md3-dialog-overlay[data-state="open"] {
-    animation: md3-overlay-in 0.24s ease-out both;
+  .md3-dialog-overlay[data-state="open"],
+  .md3-fade-overlay[data-state="open"] {
+    animation: md3-fade-in 0.24s cubic-bezier(0.2, 0, 0, 1) both;
   }
-  .md3-dialog-overlay[data-state="closed"] {
-    animation: md3-overlay-out 0.18s ease-in both;
+  .md3-dialog-overlay[data-state="closed"],
+  .md3-fade-overlay[data-state="closed"] {
+    animation: md3-fade-out 0.18s cubic-bezier(0.2, 0, 0, 1) both;
   }
 
   .md3-dialog-content {
     transform: translate(-50%, -50%);
   }
-  .md3-dialog-content[data-state="open"] {
-    animation: md3-dialog-in 0.34s cubic-bezier(0.22, 1, 0.36, 1) both;
+  .md3-dialog-overlay,
+  .md3-fade-overlay,
+  .md3-dialog-content,
+  .md3-popover,
+  .md3-fade-window {
+    will-change: opacity;
   }
-  .md3-dialog-content[data-state="closed"] {
-    animation: md3-dialog-out 0.18s cubic-bezier(0.4, 0, 1, 1) both;
+  .md3-dialog-content[data-state="open"],
+  .md3-fade-window[data-state="open"] {
+    animation: md3-fade-in 0.24s cubic-bezier(0.2, 0, 0, 1) both;
+  }
+  .md3-dialog-content[data-state="closed"],
+  .md3-fade-window[data-state="closed"] {
+    animation: md3-fade-out 0.18s cubic-bezier(0.2, 0, 0, 1) both;
   }
 
-  .md3-popover {
-    transform-origin: var(
-      --radix-dropdown-menu-content-transform-origin,
-      var(
-        --radix-select-content-transform-origin,
-        var(--radix-popper-transform-origin, center)
-      )
-    );
-    --md3-pop-shift: 6px;
-  }
-  .md3-popover[data-side="top"] {
-    --md3-pop-shift: -6px;
-  }
-  .md3-popover[data-side="left"] {
-    --md3-pop-shift: 6px;
-  }
   .md3-popover[data-state="open"] {
-    animation: md3-pop-in 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
+    animation: md3-fade-in 0.18s cubic-bezier(0.2, 0, 0, 1) both;
   }
   .md3-popover[data-state="closed"] {
-    animation: md3-pop-out 0.14s cubic-bezier(0.4, 0, 1, 1) both;
+    animation: md3-fade-out 0.14s cubic-bezier(0.2, 0, 0, 1) both;
   }
 
   .md3-side-panel {
@@ -569,73 +564,21 @@
   }
 }
 
-@keyframes md3-overlay-in {
+@keyframes md3-fade-in {
   from {
     opacity: 0;
-    backdrop-filter: blur(0px);
   }
   to {
     opacity: 1;
-    backdrop-filter: blur(3px);
   }
 }
 
-@keyframes md3-overlay-out {
+@keyframes md3-fade-out {
   from {
     opacity: 1;
-    backdrop-filter: blur(3px);
   }
   to {
     opacity: 0;
-    backdrop-filter: blur(0px);
-  }
-}
-
-@keyframes md3-dialog-in {
-  from {
-    opacity: 0;
-    transform: translate(-50%, calc(-50% + 14px)) scale(0.92);
-  }
-  to {
-    opacity: 1;
-    transform: translate(-50%, -50%) scale(1);
-  }
-}
-
-@keyframes md3-dialog-out {
-  from {
-    opacity: 1;
-    transform: translate(-50%, -50%) scale(1);
-  }
-  to {
-    opacity: 0;
-    transform: translate(-50%, calc(-50% + 8px)) scale(0.95);
-  }
-}
-
-@keyframes md3-pop-in {
-  from {
-    opacity: 0;
-    scale: 0.94;
-    translate: 0 var(--md3-pop-shift);
-  }
-  to {
-    opacity: 1;
-    scale: 1;
-    translate: 0 0;
-  }
-}
-
-@keyframes md3-pop-out {
-  from {
-    opacity: 1;
-    scale: 1;
-    translate: 0 0;
-  }
-  to {
-    opacity: 0;
-    scale: 0.96;
-    translate: 0 calc(var(--md3-pop-shift) * 0.5);
   }
 }
 
