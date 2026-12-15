@@ -613,7 +613,7 @@
 
   .md3-sidebar .md3-sidebar-create {
     align-self: center;
-    width: 100%;
+    width: 220px;
     height: 56px;
     justify-content: flex-start;
     gap: 0;
@@ -652,7 +652,7 @@
 
   .md3-sidebar .md3-sidebar-item {
     display: flex;
-    width: 100%;
+    width: 220px;
     height: 44px;
     align-items: center;
     gap: 0;
@@ -777,7 +777,7 @@
     align-items: stretch;
     justify-content: center;
     align-self: center;
-    width: 100%;
+    width: 220px;
     margin-bottom: 12px;
     padding: 12px;
     border-radius: 16px;
@@ -835,7 +835,7 @@
     align-items: center;
     gap: 0;
     align-self: center;
-    width: 100%;
+    width: 220px;
     padding: 10px;
     border-radius: 16px;
     transition:
