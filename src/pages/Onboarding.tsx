@@ -167,7 +167,7 @@ export default function Onboarding() {
               <span
                 key={index}
                 className={cn(
-                  "h-1.5 rounded-full transition-all",
+                  "h-1.5 rounded-full transition-[width,background-color] duration-500 ease-out",
                   index === step
                     ? "w-6 bg-primary"
                     : index < step

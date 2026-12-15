@@ -164,6 +164,27 @@ fn nudge_repaint<R: tauri::Runtime>(window: &tauri::WebviewWindow<R>) {
     let _ = window.set_size(size);
 }
 
+fn apply_window_background<R: tauri::Runtime>(window: &tauri::WebviewWindow<R>) {
+    let theme = window
+        .app_handle()
+        .state::<AppState>()
+        .settings()
+        .theme;
+    let dark = match theme.as_str() {
+        "dark" => true,
+        "light" => false,
+        _ => matches!(window.theme(), Ok(tauri::Theme::Dark)),
+    };
+    // Keep the native window and webview surfaces on the launcher palette so
+    // DWM's minimize/close animation never exposes a bright strip.
+    let color = if dark {
+        tauri::window::Color(18, 18, 18, 255)
+    } else {
+        tauri::window::Color(244, 248, 241, 255)
+    };
+    let _ = window.set_background_color(Some(color));
+}
+
 fn show_main_window(app: &tauri::AppHandle, reason: &str) {
     let Some(window) = app.get_webview_window("main") else {
         activity_log(&format!("show skipped reason={reason} error=no-window"));
@@ -174,6 +195,7 @@ fn show_main_window(app: &tauri::AppHandle, reason: &str) {
         let _ = window.unminimize();
     }
     fit_main_window(&window);
+    apply_window_background(&window);
     let _ = window.show();
     nudge_repaint(&window);
     let _ = window.set_focus();
@@ -271,6 +293,7 @@ pub fn run() {
 
             if let Some(window) = app.get_webview_window("main") {
                 fit_main_window(&window);
+                apply_window_background(&window);
             }
 
             Ok(())

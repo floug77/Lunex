@@ -173,7 +173,7 @@ export function MediaWidget() {
         title={snapshot.playing ? t("media.pause") : t("media.play")}
         aria-label={snapshot.playing ? t("media.pause") : t("media.play")}
         className={cn(
-          "flex items-center justify-center rounded-full bg-primary text-primary-foreground transition-all duration-200 hover:bg-primary/90 active:scale-95 disabled:pointer-events-none disabled:opacity-40",
+          "flex items-center justify-center rounded-full bg-primary text-primary-foreground transition-[transform,background-color,opacity] duration-200 ease-out active:scale-95 active:duration-100 disabled:pointer-events-none disabled:opacity-40",
           corner ? "h-7 w-7" : "h-8 w-8",
         )}
       >

@@ -64,7 +64,7 @@ export function Sidebar() {
   return (
     <aside
       className={cn(
-        "flex h-full shrink-0 flex-col bg-sidebar pb-5 pt-6 transition-[width,padding] duration-300 ease-out",
+        "md3-sidebar flex h-full shrink-0 flex-col bg-sidebar pb-5 pt-6",
         collapsed ? "w-[84px] items-center px-2" : "w-[252px] px-4",
       )}
     >
@@ -125,7 +125,7 @@ export function Sidebar() {
             title={collapsed ? t(item.label) : undefined}
             className={({ isActive }) =>
               cn(
-                "group flex items-center gap-3 text-sm font-bold text-muted-foreground transition-all duration-200 hover:bg-surface-high hover:text-foreground",
+                "group flex items-center gap-3 text-sm font-bold text-muted-foreground transition-[background-color,color,transform] duration-300 ease-out hover:bg-surface-high hover:text-foreground",
                 collapsed
                   ? "h-12 w-12 justify-center rounded-2xl"
                   : "rounded-full px-4 py-3 hover:translate-x-0.5",
@@ -134,7 +134,7 @@ export function Sidebar() {
               )
             }
           >
-            <item.icon className="h-5 w-5 shrink-0 transition-transform duration-200 group-hover:scale-110" />
+            <item.icon className="h-5 w-5 shrink-0 transition-transform duration-300 ease-out group-hover:scale-105" />
             {collapsed ? null : <span>{t(item.label)}</span>}
             {!collapsed && item.to === "/instances" && instances.length > 0 ? (
               <span className="ml-auto rounded-full bg-card/80 px-2 py-0.5 text-[10px] font-extrabold text-muted-foreground">
@@ -160,7 +160,7 @@ export function Sidebar() {
           to="/accounts"
           title={active ? active.username : t("top.noAccount")}
           className={cn(
-            "flex items-center rounded-2xl bg-card transition-colors hover:bg-surface-high",
+            "flex items-center rounded-2xl bg-card transition-colors duration-200 ease-out hover:bg-surface-high",
             collapsed ? "justify-center p-2" : "gap-3 p-2.5",
           )}
         >
@@ -196,7 +196,7 @@ function DownloadsBadge() {
     <button
       type="button"
       onClick={toggle}
-      className="relative mx-auto flex h-11 w-11 items-center justify-center rounded-2xl bg-card text-muted-foreground transition-colors hover:bg-surface-high hover:text-foreground"
+      className="relative mx-auto flex h-11 w-11 items-center justify-center rounded-2xl bg-card text-muted-foreground transition-colors duration-200 ease-out hover:bg-surface-high hover:text-foreground"
       title={t("top.downloads")}
     >
       <Download className="h-4 w-4" />
@@ -238,7 +238,7 @@ function DownloadsCard() {
     <button
       type="button"
       onClick={toggle}
-      className="w-full rounded-2xl bg-card p-3 text-left transition-colors hover:bg-surface-high"
+      className="w-full rounded-2xl bg-card p-3 text-left transition-colors duration-200 ease-out hover:bg-surface-high"
     >
       <div className="flex items-center justify-between gap-2">
         <span className="flex items-center gap-1.5 text-xs font-extrabold">
@@ -254,7 +254,7 @@ function DownloadsCard() {
       <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-surface-high">
         <div
           className={cn(
-            "h-full rounded-full bg-primary transition-all duration-300",
+            "h-full rounded-full bg-primary transition-[width] duration-500 ease-out",
             count > 0 && "md3-progress-fill",
           )}
           style={{ width: `${count > 0 ? Math.max(6, percent) : 0}%` }}

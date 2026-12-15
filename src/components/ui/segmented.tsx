@@ -111,7 +111,7 @@ export function Segmented<T extends string>({
         <span
           aria-hidden
           className={cn(
-            "pointer-events-none absolute left-0 rounded-full bg-secondary shadow-sm transition-[transform,width] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]",
+            "md3-segmented-indicator pointer-events-none absolute left-0 rounded-full bg-secondary shadow-sm",
             inset,
           )}
           style={{

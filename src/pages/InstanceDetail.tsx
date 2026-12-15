@@ -286,7 +286,7 @@ export default function InstanceDetail() {
       <SmoothHeight className="mt-4">
         <div
           key={tab}
-          className="animate-in fade-in-0 slide-in-from-bottom-1 duration-200"
+          className="md3-soft-in"
         >
           {tab === "overview" ? (
             <OverviewTab instance={instance} onChangeTab={changeTab} />

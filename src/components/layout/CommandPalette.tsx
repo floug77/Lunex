@@ -67,7 +67,7 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
       setMounted(true);
       return;
     }
-    const timer = setTimeout(() => setMounted(false), 180);
+    const timer = setTimeout(() => setMounted(false), 200);
     return () => clearTimeout(timer);
   }, [open]);
 

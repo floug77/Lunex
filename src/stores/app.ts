@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import i18n from "@/i18n";
-import { api } from "@/lib/api";
+import { api, isTauri } from "@/lib/api";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import { parseError } from "@/lib/errors";
 import type {
   AccountRecord,
@@ -119,6 +120,8 @@ function applyCustomAccent(hex: string | undefined, dark: boolean): boolean {
   return true;
 }
 
+let lastWindowBackground = "";
+
 export function applyAppearance(settings: Settings | null) {
   if (typeof document === "undefined") return;
   const root = document.documentElement;
@@ -128,6 +131,16 @@ export function applyAppearance(settings: Settings | null) {
     window.matchMedia?.("(prefers-color-scheme: dark)").matches;
   const dark = theme === "dark" || (theme === "system" && !!prefersDark);
   root.classList.toggle("dark", dark);
+
+  if (isTauri()) {
+    const color = dark ? "#121212" : "#f4f8f1";
+    if (lastWindowBackground !== color) {
+      lastWindowBackground = color;
+      void getCurrentWindow()
+        .setBackgroundColor(color)
+        .catch(() => undefined);
+    }
+  }
 
   const accentClasses = [
     "accent-blue",

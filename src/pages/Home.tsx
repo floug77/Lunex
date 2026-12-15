@@ -431,7 +431,7 @@ function RecentCard({
   return (
     <div
       className={cn(
-        "flex items-center gap-3 rounded-[28px] p-3 pr-4 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[0_10px_28px_-16px_rgb(16_24_16_/_0.45)]",
+        "flex items-center gap-3 rounded-[28px] p-3 pr-4 transition-[transform,box-shadow,background-color] duration-300 ease-out hover:-translate-y-0.5 hover:shadow-[0_12px_30px_-16px_rgb(16_24_16_/_0.42)]",
         RECENT_CARD.card,
       )}
     >
@@ -462,7 +462,7 @@ function RecentCard({
           type="button"
           onClick={onStop}
           aria-label={t("common.stop")}
-          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground transition-transform duration-200 hover:scale-105"
+          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground transition-transform duration-300 ease-out hover:scale-[1.04]"
         >
           <Square className="h-4 w-4 fill-current" />
         </button>
@@ -471,7 +471,7 @@ function RecentCard({
           type="button"
           onClick={onPlay}
           aria-label={t("common.play")}
-          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground transition-transform duration-200 hover:scale-105"
+          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground transition-transform duration-300 ease-out hover:scale-[1.04]"
         >
           <Play className="h-4 w-4 fill-current" />
         </button>
@@ -528,7 +528,7 @@ function QuickAction({
         )}
       </span>
       <span className="text-[15px] font-extrabold">{title}</span>
-      <ArrowRight className="ml-auto h-4 w-4 text-muted-foreground transition-transform duration-200 group-hover:translate-x-1" />
+      <ArrowRight className="ml-auto h-4 w-4 text-muted-foreground transition-transform duration-300 ease-out group-hover:translate-x-1" />
     </button>
   );
 }

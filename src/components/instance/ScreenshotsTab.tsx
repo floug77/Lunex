@@ -35,14 +35,14 @@ function ScreenshotCard({
         <img
           src={src}
           alt={file.name}
-          className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-[1.02]"
+          className="h-full w-full object-cover transition-transform duration-300 ease-out group-hover:scale-[1.02]"
         />
       ) : (
         <div className="flex h-full items-center justify-center">
           <Camera className="h-6 w-6 text-muted-foreground" />
         </div>
       )}
-      <div className="absolute inset-x-0 bottom-0 bg-slate-950/55 px-2 py-1.5 opacity-0 transition-opacity group-hover:opacity-100">
+      <div className="absolute inset-x-0 bottom-0 bg-slate-950/55 px-2 py-1.5 opacity-0 transition-opacity duration-300 ease-out group-hover:opacity-100">
         <p className="truncate text-[11px] text-white">{file.name}</p>
       </div>
     </button>
