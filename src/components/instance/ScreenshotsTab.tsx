@@ -15,6 +15,7 @@ import { api } from "@/lib/api";
 import { toastError } from "@/lib/errors";
 import { formatDate } from "@/lib/format";
 import { useImageSrc } from "@/lib/useImage";
+import { useRetainedValue } from "@/lib/useRetainedValue";
 import type { FileEntry, Instance } from "@/types";
 
 function ScreenshotCard({
@@ -60,7 +61,9 @@ export function ScreenshotsTab({ instance }: { instance: Instance }) {
 
   const list = screenshots.data ?? [];
   const selected = index !== null ? (list[index] ?? null) : null;
-  const selectedSrc = useImageSrc(selected?.path);
+  const shown = useRetainedValue(selected);
+  const shownIndex = shown ? list.findIndex((item) => item.path === shown.path) : -1;
+  const selectedSrc = useImageSrc(shown?.path);
 
   function move(delta: number) {
     if (index === null || list.length === 0) return;
@@ -103,14 +106,14 @@ export function ScreenshotsTab({ instance }: { instance: Instance }) {
             if (event.key === "ArrowRight") move(1);
           }}
         >
-          <DialogTitle className="sr-only">{selected?.name}</DialogTitle>
-          {selected ? (
+          <DialogTitle className="sr-only">{shown?.name ?? t("detail.tab.screenshots")}</DialogTitle>
+          {shown ? (
             <>
               <div className="relative">
                 {selectedSrc ? (
                   <img
                     src={selectedSrc}
-                    alt={selected.name}
+                    alt={shown.name}
                     className="max-h-[74vh] w-full rounded-lg bg-muted object-contain"
                   />
                 ) : (
@@ -143,11 +146,11 @@ export function ScreenshotsTab({ instance }: { instance: Instance }) {
               </div>
               <div className="flex items-center justify-between gap-2 px-1">
                 <div className="min-w-0">
-                  <p className="truncate text-sm font-medium">{selected.name}</p>
+                  <p className="truncate text-sm font-medium">{shown.name}</p>
                   <p className="text-[11px] text-muted-foreground">
-                    {formatDate(selected.modified)}
-                    {list.length > 1 && index !== null
-                      ? ` · ${index + 1} / ${list.length}`
+                    {formatDate(shown.modified)}
+                    {list.length > 1 && shownIndex >= 0
+                      ? ` · ${shownIndex + 1} / ${list.length}`
                       : ""}
                   </p>
                 </div>
@@ -157,7 +160,7 @@ export function ScreenshotsTab({ instance }: { instance: Instance }) {
                     size="sm"
                     onClick={() =>
                       void api
-                        .revealPath(selected.path)
+                        .revealPath(shown.path)
                         .catch((error) => toastError(t, error))
                     }
                   >
@@ -169,7 +172,7 @@ export function ScreenshotsTab({ instance }: { instance: Instance }) {
                     size="sm"
                     onClick={() =>
                       void api
-                        .openPath(selected.path)
+                        .openPath(shown.path)
                         .catch((error) => toastError(t, error))
                     }
                   >

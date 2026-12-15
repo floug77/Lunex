@@ -31,6 +31,7 @@ import { EmptyState } from "@/components/common/EmptyState";
 import { api } from "@/lib/api";
 import { toastError } from "@/lib/errors";
 import { cn } from "@/lib/utils";
+import { useRetainedValue } from "@/lib/useRetainedValue";
 import type { Instance, ServerEntry, ServerStatus } from "@/types";
 
 function serverIcon(icon: string | null) {
@@ -54,6 +55,7 @@ export function ServersTab({ instance }: { instance: Instance }) {
   const [editing, setEditing] = useState<{ index: number | null; server: ServerEntry } | null>(
     null,
   );
+  const shownEditing = useRetainedValue(editing);
   const [busy, setBusy] = useState(false);
   const [pingingAll, setPingingAll] = useState(false);
   const [statuses, setStatuses] = useState<Record<string, PingState>>({});
@@ -337,23 +339,23 @@ export function ServersTab({ instance }: { instance: Instance }) {
         <DialogContent className="max-w-md">
           <DialogHeader>
             <DialogTitle>
-              {editing?.index === null
+              {shownEditing?.index === null
                 ? t("detail.servers.add")
                 : t("detail.servers.edit")}
             </DialogTitle>
           </DialogHeader>
 
-          {editing ? (
+          {shownEditing ? (
             <div className="space-y-3">
               <div className="space-y-2">
                 <Label htmlFor="server-name">{t("detail.servers.name")}</Label>
                 <Input
                   id="server-name"
-                  value={editing.server.name}
+                  value={shownEditing.server.name}
                   onChange={(event) =>
                     setEditing({
-                      ...editing,
-                      server: { ...editing.server, name: event.target.value },
+                      ...shownEditing,
+                      server: { ...shownEditing.server, name: event.target.value },
                     })
                   }
                 />
@@ -362,12 +364,12 @@ export function ServersTab({ instance }: { instance: Instance }) {
                 <Label htmlFor="server-ip">{t("detail.servers.address")}</Label>
                 <Input
                   id="server-ip"
-                  value={editing.server.ip}
+                  value={shownEditing.server.ip}
                   placeholder="play.example.com:25565"
                   onChange={(event) =>
                     setEditing({
-                      ...editing,
-                      server: { ...editing.server, ip: event.target.value },
+                      ...shownEditing,
+                      server: { ...shownEditing.server, ip: event.target.value },
                     })
                   }
                 />
@@ -377,11 +379,11 @@ export function ServersTab({ instance }: { instance: Instance }) {
                   {t("detail.servers.acceptTextures")}
                 </Label>
                 <Switch
-                  checked={editing.server.acceptTextures}
+                  checked={shownEditing.server.acceptTextures}
                   onCheckedChange={(checked) =>
                     setEditing({
-                      ...editing,
-                      server: { ...editing.server, acceptTextures: checked },
+                      ...shownEditing,
+                      server: { ...shownEditing.server, acceptTextures: checked },
                     })
                   }
                 />
@@ -389,11 +391,11 @@ export function ServersTab({ instance }: { instance: Instance }) {
               <div className="flex items-center justify-between rounded-2xl bg-surface-low p-3.5">
                 <Label className="font-normal">{t("detail.servers.hidden")}</Label>
                 <Switch
-                  checked={editing.server.hidden}
+                  checked={shownEditing.server.hidden}
                   onCheckedChange={(checked) =>
                     setEditing({
-                      ...editing,
-                      server: { ...editing.server, hidden: checked },
+                      ...shownEditing,
+                      server: { ...shownEditing.server, hidden: checked },
                     })
                   }
                 />
@@ -407,7 +409,7 @@ export function ServersTab({ instance }: { instance: Instance }) {
             </Button>
             <Button
               loading={busy}
-              disabled={!editing?.server.ip.trim()}
+              disabled={!shownEditing?.server.ip.trim()}
               onClick={() => void save()}
             >
               {t("common.save")}

@@ -12,7 +12,7 @@ interface Props {
  * Animates its own height whenever the content changes size, so panels can
  * grow or shrink smoothly when switching between forms.
  */
-export function SmoothHeight({ children, className, duration = 360 }: Props) {
+export function SmoothHeight({ children, className, duration = 420 }: Props) {
   const inner = useRef<HTMLDivElement>(null);
   const [height, setHeight] = useState<number>();
   const [ready, setReady] = useState(false);
@@ -40,7 +40,7 @@ export function SmoothHeight({ children, className, duration = 360 }: Props) {
         height,
         transitionProperty: ready ? "height" : undefined,
         transitionDuration: ready ? `${duration}ms` : undefined,
-        transitionTimingFunction: "cubic-bezier(0.2, 0, 0, 1)",
+        transitionTimingFunction: "cubic-bezier(0.22, 1, 0.36, 1)",
       }}
     >
       <div ref={inner}>{children}</div>

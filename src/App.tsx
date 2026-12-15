@@ -81,6 +81,22 @@ export default function App() {
     void init();
   }, [init]);
 
+  // Arm interface-size transitions only after the first ready frame so the
+  // launcher never plays a resize animation while starting up.
+  useEffect(() => {
+    if (!ready) return;
+    let inner = 0;
+    const outer = requestAnimationFrame(() => {
+      inner = requestAnimationFrame(() => {
+        document.documentElement.classList.add("appearance-ready");
+      });
+    });
+    return () => {
+      cancelAnimationFrame(outer);
+      cancelAnimationFrame(inner);
+    };
+  }, [ready]);
+
   useEffect(() => {
     if (!ready || !settings?.onboarded || startPageApplied.current) return;
     startPageApplied.current = true;

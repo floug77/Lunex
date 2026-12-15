@@ -47,8 +47,9 @@
     --radius: 1rem;
     --md3-ease-standard: cubic-bezier(0.2, 0, 0, 1);
     --md3-ease-enter: cubic-bezier(0.2, 0, 0, 1);
-    --md3-ease-exit: cubic-bezier(0.3, 0, 1, 1);
-    --md3-ease-soft: cubic-bezier(0.22, 1, 0.36, 1);
+    --md3-ease-exit: cubic-bezier(0.4, 0, 1, 1);
+    --md3-ease-soft: cubic-bezier(0.22, 1.12, 0.36, 1);
+    --md3-ease-spring: cubic-bezier(0.34, 1.38, 0.64, 1);
   }
 
   .dark {
@@ -243,6 +244,7 @@
     --accent-foreground: 150 10% 92%;
   }
 
+  .reduce-motion,
   .reduce-motion *,
   .reduce-motion *::before,
   .reduce-motion *::after {
@@ -259,6 +261,13 @@
   html {
     color-scheme: light;
     background-color: hsl(var(--background));
+  }
+
+  /* Interface size changes animate the rem base so the entire layout
+     breathes between sizes instead of snapping. Enabled after the first
+     paint so startup never plays a resize animation. */
+  html.appearance-ready {
+    transition: font-size 0.46s var(--md3-ease-soft);
   }
 
   html.dark {
@@ -326,26 +335,26 @@
   }
 
   .md3-rise {
-    animation: md3-rise 0.46s var(--md3-ease-enter) both;
+    animation: md3-rise 0.52s var(--md3-ease-soft) both;
   }
   .md3-fade {
-    animation: md3-fade 0.24s var(--md3-ease-standard) both;
+    animation: md3-fade 0.28s var(--md3-ease-standard) both;
   }
   .md3-soft-in {
-    animation: md3-soft-in 0.34s var(--md3-ease-enter) both;
+    animation: md3-soft-in 0.4s var(--md3-ease-soft) both;
   }
 
   .md3-page {
-    animation: md3-page 0.38s var(--md3-ease-enter) both;
+    animation: md3-page 0.46s var(--md3-ease-soft) both;
   }
 
   .md3-dialog-overlay[data-state="open"],
   .md3-fade-overlay[data-state="open"] {
-    animation: md3-fade-in 0.22s var(--md3-ease-enter) both;
+    animation: md3-fade-in 0.26s var(--md3-ease-standard) both;
   }
   .md3-dialog-overlay[data-state="closed"],
   .md3-fade-overlay[data-state="closed"] {
-    animation: md3-fade-out 0.16s var(--md3-ease-exit) both;
+    animation: md3-fade-out 0.2s var(--md3-ease-exit) both;
   }
 
   .md3-dialog-content {
@@ -361,14 +370,16 @@
   }
   .md3-dialog-content[data-state="open"],
   .md3-fade-window[data-state="open"] {
-    animation: md3-window-in 0.28s var(--md3-ease-enter) both;
+    animation: md3-window-in 0.42s var(--md3-ease-spring) both;
   }
   .md3-dialog-content[data-state="closed"],
   .md3-fade-window[data-state="closed"] {
-    animation: md3-window-out 0.18s var(--md3-ease-exit) both;
+    animation: md3-window-out 0.2s var(--md3-ease-exit) both;
   }
 
   .md3-popover {
+    --md3-pop-x: 0px;
+    --md3-pop-y: 6px;
     transform-origin: var(
       --radix-dropdown-menu-content-transform-origin,
       var(
@@ -377,62 +388,70 @@
       )
     );
   }
+  .md3-popover[data-side="bottom"] {
+    --md3-pop-y: -6px;
+  }
+  .md3-popover[data-side="top"] {
+    --md3-pop-y: 6px;
+  }
+  .md3-popover[data-side="right"] {
+    --md3-pop-x: -6px;
+    --md3-pop-y: 0px;
+  }
+  .md3-popover[data-side="left"] {
+    --md3-pop-x: 6px;
+    --md3-pop-y: 0px;
+  }
   .md3-popover[data-state="open"],
   .md3-popover[data-state="delayed-open"],
   .md3-popover[data-state="instant-open"] {
-    animation: md3-pop-in 0.2s var(--md3-ease-enter) both;
+    animation: md3-pop-in 0.32s var(--md3-ease-spring) both;
   }
   .md3-popover[data-state="closed"] {
-    animation: md3-pop-out 0.14s var(--md3-ease-exit) both;
+    animation: md3-pop-out 0.16s var(--md3-ease-exit) both;
   }
 
   .md3-side-panel {
     transition:
-      transform 0.46s var(--md3-ease-soft),
-      opacity 0.32s var(--md3-ease-standard);
-  }
-
-  .md3-sidebar {
-    transition:
-      width 0.38s var(--md3-ease-soft),
-      padding 0.38s var(--md3-ease-soft);
+      transform 0.52s var(--md3-ease-soft),
+      opacity 0.34s var(--md3-ease-standard);
   }
 
   .md3-segmented-indicator {
     transition:
-      transform 0.38s var(--md3-ease-soft),
-      width 0.38s var(--md3-ease-soft);
+      transform 0.42s var(--md3-ease-soft),
+      width 0.42s var(--md3-ease-soft);
   }
 
   .md3-switch-thumb {
-    transition: transform 0.28s var(--md3-ease-soft);
+    transition: transform 0.34s var(--md3-ease-spring);
   }
 
   .md3-stagger > * {
-    animation: md3-rise 0.48s var(--md3-ease-enter) both;
+    animation: md3-rise 0.54s var(--md3-ease-soft) both;
   }
   .md3-stagger > *:nth-child(1) { animation-delay: 0ms; }
-  .md3-stagger > *:nth-child(2) { animation-delay: 36ms; }
-  .md3-stagger > *:nth-child(3) { animation-delay: 72ms; }
-  .md3-stagger > *:nth-child(4) { animation-delay: 108ms; }
-  .md3-stagger > *:nth-child(5) { animation-delay: 144ms; }
-  .md3-stagger > *:nth-child(6) { animation-delay: 180ms; }
-  .md3-stagger > *:nth-child(7) { animation-delay: 216ms; }
-  .md3-stagger > *:nth-child(8) { animation-delay: 252ms; }
-  .md3-stagger > *:nth-child(9) { animation-delay: 288ms; }
-  .md3-stagger > *:nth-child(10) { animation-delay: 324ms; }
-  .md3-stagger > *:nth-child(11) { animation-delay: 360ms; }
-  .md3-stagger > *:nth-child(12) { animation-delay: 396ms; }
-  .md3-stagger > *:nth-child(n + 13) { animation-delay: 432ms; }
+  .md3-stagger > *:nth-child(2) { animation-delay: 42ms; }
+  .md3-stagger > *:nth-child(3) { animation-delay: 84ms; }
+  .md3-stagger > *:nth-child(4) { animation-delay: 126ms; }
+  .md3-stagger > *:nth-child(5) { animation-delay: 168ms; }
+  .md3-stagger > *:nth-child(6) { animation-delay: 210ms; }
+  .md3-stagger > *:nth-child(7) { animation-delay: 252ms; }
+  .md3-stagger > *:nth-child(8) { animation-delay: 294ms; }
+  .md3-stagger > *:nth-child(9) { animation-delay: 336ms; }
+  .md3-stagger > *:nth-child(10) { animation-delay: 378ms; }
+  .md3-stagger > *:nth-child(11) { animation-delay: 420ms; }
+  .md3-stagger > *:nth-child(12) { animation-delay: 462ms; }
+  .md3-stagger > *:nth-child(n + 13) { animation-delay: 504ms; }
 
   .md3-reveal {
     opacity: 0;
-    translate: 0 14px;
-    scale: 0.988;
+    translate: 0 18px;
+    scale: 0.97;
     transition:
-      opacity 0.56s var(--md3-ease-soft),
-      translate 0.56s var(--md3-ease-soft),
-      scale 0.56s var(--md3-ease-soft);
+      opacity 0.62s var(--md3-ease-soft),
+      translate 0.62s var(--md3-ease-soft),
+      scale 0.62s var(--md3-ease-soft);
   }
   .md3-reveal[data-visible="true"] {
     opacity: 1;
@@ -442,31 +461,35 @@
 
   .md3-lift {
     transition:
-      transform 0.28s var(--md3-ease-standard),
-      box-shadow 0.28s var(--md3-ease-standard),
+      transform 0.34s var(--md3-ease-soft),
+      box-shadow 0.34s var(--md3-ease-soft),
       background-color 0.24s var(--md3-ease-standard);
   }
   .md3-lift:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 16px 36px -20px rgb(16 24 16 / 0.48);
+    transform: translateY(-3px) scale(1.004);
+    box-shadow: 0 20px 44px -24px rgb(16 24 16 / 0.5);
+  }
+  .md3-lift:active {
+    transform: translateY(-1px) scale(0.995);
+    transition-duration: 0.12s;
   }
 
   .md3-blob {
-    animation: md3-float 10s ease-in-out infinite;
+    animation: md3-float 11s ease-in-out infinite;
   }
   .md3-blob-slow {
-    animation: md3-float 14s ease-in-out infinite reverse;
+    animation: md3-float 16s ease-in-out infinite reverse;
   }
 
   .md3-tab-trigger[data-state="active"] {
-    animation: md3-tab-pop 0.32s var(--md3-ease-enter) both;
+    animation: md3-tab-pop 0.38s var(--md3-ease-spring) both;
   }
   .md3-tab-content[data-state="active"] {
-    animation: md3-tab-in 0.36s var(--md3-ease-enter) both;
+    animation: md3-tab-in 0.42s var(--md3-ease-soft) both;
   }
 
   .md3-chip-active {
-    animation: md3-chip-pop 0.3s var(--md3-ease-enter) both;
+    animation: md3-chip-pop 0.36s var(--md3-ease-spring) both;
   }
 
   .md3-progress-fill {
@@ -477,7 +500,357 @@
       hsl(var(--primary))
     );
     background-size: 220% 100%;
-    animation: md3-progress 2.8s linear infinite;
+    animation: md3-progress 2.6s linear infinite;
+  }
+
+  .md3-check-indicator[data-state="checked"] {
+    animation: md3-check-pop 0.3s var(--md3-ease-spring) both;
+  }
+
+  /* Sidebar: width, spacing and every label collapse on the same timing so
+     hiding or opening the left panel never jumps or unmounts content. */
+  .md3-sidebar {
+    width: 252px;
+    padding: 24px 16px 20px;
+    transition:
+      width 0.42s var(--md3-ease-standard),
+      padding 0.42s var(--md3-ease-standard);
+    will-change: width;
+  }
+  .md3-sidebar[data-collapsed="true"] {
+    width: 84px;
+    padding-left: 8px;
+    padding-right: 8px;
+  }
+
+  .md3-sidebar .md3-sidebar-header {
+    position: relative;
+    height: 68px;
+    flex-shrink: 0;
+    transition: height 0.42s var(--md3-ease-standard);
+  }
+  .md3-sidebar[data-collapsed="true"] .md3-sidebar-header {
+    height: 116px;
+  }
+
+  .md3-sidebar .md3-sidebar-logo {
+    position: absolute;
+    left: 8px;
+    top: 0;
+    transition: left 0.42s var(--md3-ease-standard);
+  }
+  .md3-sidebar[data-collapsed="true"] .md3-sidebar-logo {
+    left: 12px;
+  }
+
+  .md3-sidebar .md3-sidebar-brand {
+    position: absolute;
+    left: 64px;
+    top: 22px;
+    width: 100px;
+    overflow: hidden;
+    white-space: nowrap;
+    transform: translateY(-50%);
+    transition:
+      left 0.42s var(--md3-ease-standard),
+      width 0.42s var(--md3-ease-standard),
+      opacity 0.24s var(--md3-ease-standard) 0.08s,
+      transform 0.38s var(--md3-ease-standard);
+  }
+  .md3-sidebar[data-collapsed="true"] .md3-sidebar-brand {
+    left: 48px;
+    width: 0;
+    opacity: 0;
+    transform: translate(-6px, -50%);
+    transition:
+      left 0.42s var(--md3-ease-standard),
+      width 0.42s var(--md3-ease-standard),
+      opacity 0.14s var(--md3-ease-standard),
+      transform 0.38s var(--md3-ease-standard);
+  }
+
+  .md3-sidebar .md3-sidebar-toggle {
+    position: absolute;
+    right: 8px;
+    top: 4px;
+    transition:
+      right 0.42s var(--md3-ease-standard),
+      top 0.42s var(--md3-ease-standard);
+  }
+  .md3-sidebar[data-collapsed="true"] .md3-sidebar-toggle {
+    right: 16px;
+    top: 56px;
+  }
+  .md3-sidebar .md3-sidebar-toggle-icon {
+    position: relative;
+    display: grid;
+    width: 16px;
+    height: 16px;
+    place-items: center;
+  }
+  .md3-sidebar .md3-sidebar-toggle-icon > svg {
+    grid-area: 1 / 1;
+    transition:
+      opacity 0.22s var(--md3-ease-standard),
+      transform 0.38s var(--md3-ease-spring);
+  }
+  .md3-sidebar .md3-sidebar-toggle-open {
+    opacity: 0;
+    transform: scale(0.6) rotate(-45deg);
+  }
+  .md3-sidebar .md3-sidebar-toggle-close {
+    opacity: 1;
+    transform: scale(1) rotate(0deg);
+  }
+  .md3-sidebar[data-collapsed="true"] .md3-sidebar-toggle-open {
+    opacity: 1;
+    transform: scale(1) rotate(0deg);
+  }
+  .md3-sidebar[data-collapsed="true"] .md3-sidebar-toggle-close {
+    opacity: 0;
+    transform: scale(0.6) rotate(45deg);
+  }
+
+  .md3-sidebar .md3-sidebar-create {
+    align-self: center;
+    width: 100%;
+    height: 56px;
+    justify-content: flex-start;
+    gap: 0;
+    padding-left: 20px;
+    padding-right: 20px;
+    border-radius: 16px;
+    font-size: 15px;
+    font-weight: 800;
+    transition:
+      width 0.42s var(--md3-ease-standard),
+      padding-left 0.42s var(--md3-ease-standard),
+      padding-right 0.42s var(--md3-ease-standard),
+      background-color 0.22s var(--md3-ease-standard),
+      color 0.22s var(--md3-ease-standard),
+      transform 0.2s var(--md3-ease-standard);
+  }
+  .md3-sidebar .md3-sidebar-create > svg {
+    width: 20px;
+    height: 20px;
+  }
+  .md3-sidebar[data-collapsed="true"] .md3-sidebar-create {
+    width: 56px;
+    padding-left: 18px;
+    padding-right: 0;
+  }
+
+  .md3-sidebar .md3-sidebar-nav {
+    display: flex;
+    width: 100%;
+    min-height: 0;
+    flex: 1 1 0%;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+  }
+
+  .md3-sidebar .md3-sidebar-item {
+    display: flex;
+    width: 100%;
+    height: 44px;
+    align-items: center;
+    gap: 0;
+    padding-left: 16px;
+    padding-right: 12px;
+    border-radius: 999px;
+    transition:
+      width 0.42s var(--md3-ease-standard),
+      height 0.42s var(--md3-ease-standard),
+      padding-left 0.42s var(--md3-ease-standard),
+      padding-right 0.42s var(--md3-ease-standard),
+      border-radius 0.42s var(--md3-ease-standard),
+      background-color 0.22s var(--md3-ease-standard),
+      color 0.22s var(--md3-ease-standard),
+      transform 0.28s var(--md3-ease-standard);
+  }
+  .md3-sidebar[data-collapsed="true"] .md3-sidebar-item {
+    width: 48px;
+    height: 48px;
+    padding-left: 14px;
+    padding-right: 0;
+    border-radius: 16px;
+  }
+  .md3-sidebar .md3-sidebar-item:hover {
+    transform: translateX(2px);
+  }
+  .md3-sidebar[data-collapsed="true"] .md3-sidebar-item:hover {
+    transform: none;
+  }
+  .md3-sidebar .md3-sidebar-item > svg {
+    width: 20px;
+    height: 20px;
+    flex-shrink: 0;
+  }
+
+  .md3-sidebar .md3-sidebar-label {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    flex: 1 1 0%;
+    min-width: 0;
+    align-items: center;
+    opacity: 1;
+    transition:
+      grid-template-columns 0.38s var(--md3-ease-standard),
+      margin-left 0.38s var(--md3-ease-standard),
+      opacity 0.22s var(--md3-ease-standard) 0.08s;
+  }
+  .md3-sidebar .md3-sidebar-label-inner {
+    display: flex;
+    width: 100%;
+    min-width: 0;
+    align-items: center;
+    overflow: hidden;
+    white-space: nowrap;
+  }
+  .md3-sidebar[data-collapsed="true"] .md3-sidebar-label {
+    grid-template-columns: minmax(0, 0fr);
+    opacity: 0;
+    transition:
+      grid-template-columns 0.34s var(--md3-ease-standard),
+      margin-left 0.34s var(--md3-ease-standard),
+      opacity 0.16s var(--md3-ease-standard);
+  }
+  .md3-sidebar .md3-sidebar-item .md3-sidebar-label {
+    margin-left: 12px;
+  }
+  .md3-sidebar .md3-sidebar-create .md3-sidebar-label,
+  .md3-sidebar .md3-sidebar-account .md3-sidebar-label {
+    margin-left: 12px;
+  }
+  .md3-sidebar .md3-sidebar-downloads .md3-sidebar-label {
+    margin-left: 8px;
+  }
+  .md3-sidebar[data-collapsed="true"] .md3-sidebar-item .md3-sidebar-label,
+  .md3-sidebar[data-collapsed="true"] .md3-sidebar-create .md3-sidebar-label,
+  .md3-sidebar[data-collapsed="true"] .md3-sidebar-account .md3-sidebar-label,
+  .md3-sidebar[data-collapsed="true"] .md3-sidebar-downloads .md3-sidebar-label {
+    margin-left: 0;
+  }
+
+  .md3-sidebar .md3-sidebar-footer {
+    display: flex;
+    width: 100%;
+    flex-direction: column;
+    align-items: stretch;
+    margin-top: 16px;
+  }
+
+  .md3-sidebar .md3-sidebar-media {
+    display: grid;
+    grid-template-rows: 1fr;
+    margin-bottom: 12px;
+    opacity: 1;
+    transform: translateX(0) scale(1);
+    transition:
+      grid-template-rows 0.38s var(--md3-ease-standard),
+      margin-bottom 0.38s var(--md3-ease-standard),
+      opacity 0.24s var(--md3-ease-standard) 0.06s,
+      transform 0.38s var(--md3-ease-standard);
+  }
+  .md3-sidebar .md3-sidebar-media-inner {
+    min-height: 0;
+    overflow: hidden;
+  }
+  .md3-sidebar[data-collapsed="true"] .md3-sidebar-media {
+    grid-template-rows: 0fr;
+    margin-bottom: 0;
+    opacity: 0;
+    pointer-events: none;
+    transform: translateX(-12px) scale(0.94);
+    transition:
+      grid-template-rows 0.34s var(--md3-ease-standard),
+      margin-bottom 0.34s var(--md3-ease-standard),
+      opacity 0.16s var(--md3-ease-standard),
+      transform 0.34s var(--md3-ease-standard);
+  }
+
+  .md3-sidebar .md3-sidebar-downloads {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: center;
+    align-self: center;
+    width: 100%;
+    margin-bottom: 12px;
+    padding: 12px;
+    border-radius: 16px;
+    text-align: left;
+    transition:
+      width 0.42s var(--md3-ease-standard),
+      padding 0.42s var(--md3-ease-standard),
+      background-color 0.22s var(--md3-ease-standard),
+      color 0.22s var(--md3-ease-standard);
+  }
+  .md3-sidebar[data-collapsed="true"] .md3-sidebar-downloads {
+    width: 48px;
+    padding: 14px;
+  }
+  .md3-sidebar .md3-sidebar-downloads-extra {
+    display: grid;
+    grid-template-rows: 1fr;
+    opacity: 1;
+    transition:
+      grid-template-rows 0.38s var(--md3-ease-standard),
+      opacity 0.22s var(--md3-ease-standard) 0.08s;
+  }
+  .md3-sidebar .md3-sidebar-downloads-extra-inner {
+    min-height: 0;
+    overflow: hidden;
+  }
+  .md3-sidebar[data-collapsed="true"] .md3-sidebar-downloads-extra {
+    grid-template-rows: 0fr;
+    opacity: 0;
+    transition:
+      grid-template-rows 0.34s var(--md3-ease-standard),
+      opacity 0.14s var(--md3-ease-standard);
+  }
+  .md3-sidebar .md3-sidebar-downloads-badge {
+    position: absolute;
+    right: -2px;
+    top: -2px;
+    opacity: 0;
+    transform: scale(0.5);
+    pointer-events: none;
+    transition:
+      opacity 0.18s var(--md3-ease-standard),
+      transform 0.28s var(--md3-ease-spring);
+  }
+  .md3-sidebar[data-collapsed="true"] .md3-sidebar-downloads-badge {
+    opacity: 1;
+    transform: scale(1);
+    transition:
+      opacity 0.2s var(--md3-ease-standard) 0.12s,
+      transform 0.3s var(--md3-ease-spring) 0.12s;
+  }
+
+  .md3-sidebar .md3-sidebar-account {
+    display: flex;
+    align-items: center;
+    gap: 0;
+    align-self: center;
+    width: 100%;
+    padding: 10px;
+    border-radius: 16px;
+    transition:
+      width 0.42s var(--md3-ease-standard),
+      padding 0.42s var(--md3-ease-standard),
+      background-color 0.22s var(--md3-ease-standard),
+      color 0.22s var(--md3-ease-standard);
+  }
+  .md3-sidebar[data-collapsed="true"] .md3-sidebar-account {
+    width: 56px;
+    padding: 8px;
+  }
+  .md3-sidebar .md3-sidebar-account .md3-sidebar-label-inner {
+    flex-direction: column;
+    align-items: flex-start;
   }
 
   .surface-card {
@@ -579,8 +952,8 @@
 @keyframes md3-rise {
   from {
     opacity: 0;
-    translate: 0 10px;
-    scale: 0.985;
+    translate: 0 14px;
+    scale: 0.975;
   }
   to {
     opacity: 1;
@@ -601,22 +974,26 @@
 @keyframes md3-soft-in {
   from {
     opacity: 0;
-    translate: 0 6px;
+    translate: 0 10px;
+    scale: 0.99;
   }
   to {
     opacity: 1;
     translate: 0 0;
+    scale: 1;
   }
 }
 
 @keyframes md3-page {
   from {
     opacity: 0;
-    translate: 0 10px;
+    translate: 0 16px;
+    scale: 0.994;
   }
   to {
     opacity: 1;
     translate: 0 0;
+    scale: 1;
   }
 }
 
@@ -641,8 +1018,8 @@
 @keyframes md3-window-in {
   from {
     opacity: 0;
-    scale: 0.955;
-    translate: 0 8px;
+    scale: 0.92;
+    translate: 0 14px;
   }
   to {
     opacity: 1;
@@ -659,19 +1036,21 @@
   }
   to {
     opacity: 0;
-    scale: 0.975;
-    translate: 0 4px;
+    scale: 0.94;
+    translate: 0 8px;
   }
 }
 
 @keyframes md3-pop-in {
   from {
     opacity: 0;
-    scale: 0.94;
+    scale: 0.92;
+    translate: var(--md3-pop-x, 0px) var(--md3-pop-y, 6px);
   }
   to {
     opacity: 1;
     scale: 1;
+    translate: 0 0;
   }
 }
 
@@ -679,10 +1058,12 @@
   from {
     opacity: 1;
     scale: 1;
+    translate: 0 0;
   }
   to {
     opacity: 0;
-    scale: 0.96;
+    scale: 0.95;
+    translate: 0 0;
   }
 }
 
@@ -692,9 +1073,13 @@
     translate: 0 0;
     scale: 1;
   }
-  50% {
-    translate: 0 -10px;
-    scale: 1.02;
+  33% {
+    translate: 4px -12px;
+    scale: 1.03;
+  }
+  66% {
+    translate: -4px -5px;
+    scale: 0.985;
   }
 }
 
@@ -709,8 +1094,8 @@
 
 @keyframes md3-tab-pop {
   from {
-    scale: 0.96;
-    opacity: 0.7;
+    scale: 0.94;
+    opacity: 0.6;
   }
   to {
     scale: 1;
@@ -721,18 +1106,31 @@
 @keyframes md3-tab-in {
   from {
     opacity: 0;
-    translate: 0 8px;
+    translate: 0 12px;
+    scale: 0.992;
   }
   to {
     opacity: 1;
     translate: 0 0;
+    scale: 1;
   }
 }
 
 @keyframes md3-chip-pop {
   from {
-    scale: 0.92;
-    opacity: 0.85;
+    scale: 0.9;
+    opacity: 0.8;
+  }
+  to {
+    scale: 1;
+    opacity: 1;
+  }
+}
+
+@keyframes md3-check-pop {
+  from {
+    scale: 0.4;
+    opacity: 0;
   }
   to {
     scale: 1;
@@ -756,13 +1154,13 @@
 }
 
 ::view-transition-group(*) {
-  animation-duration: 0.36s;
+  animation-duration: 0.46s;
   animation-timing-function: var(--md3-ease-soft);
 }
 
 ::view-transition-old(root),
 ::view-transition-new(root) {
-  animation-duration: 0.26s;
+  animation-duration: 0.32s;
   animation-timing-function: var(--md3-ease-standard);
 }
 

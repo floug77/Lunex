@@ -51,6 +51,7 @@ import {
   projectTypeLabel,
 } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { useRetainedValue } from "@/lib/useRetainedValue";
 import { sharedElementName, takeSharedElement } from "@/lib/viewTransition";
 import { useAppStore } from "@/stores/app";
 import type { InstallOutcome, ProjectVersion } from "@/types";
@@ -91,6 +92,7 @@ export default function ProjectPage() {
   const [tab, setTab] = useState("about");
   const [installing, setInstalling] = useState<string | null>(null);
   const [outcome, setOutcome] = useState<OutcomeState | null>(null);
+  const shownOutcome = useRetainedValue(outcome);
   const [pickingUp, setPickingUp] = useState(false);
   const [shared] = useState(() => takeSharedElement());
 
@@ -667,15 +669,15 @@ export default function ProjectPage() {
           <DialogHeader>
             <DialogTitle>{t("browse.install")}</DialogTitle>
             <DialogDescription>
-              {outcome ? `${outcome.outcome.installed.length} · ${t("detail.mods.installed")}` : null}
+              {shownOutcome ? `${shownOutcome.outcome.installed.length} · ${t("detail.mods.installed")}` : null}
             </DialogDescription>
           </DialogHeader>
 
-          {outcome ? (
+          {shownOutcome ? (
             <div className="space-y-3">
-              {outcome.outcome.installed.length > 0 ? (
+              {shownOutcome.outcome.installed.length > 0 ? (
                 <div className="space-y-1">
-                  {outcome.outcome.installed.map((item) => (
+                  {shownOutcome.outcome.installed.map((item) => (
                     <div key={item.fileName} className="flex items-center gap-2 text-xs">
                       <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
                       <span className="truncate">{item.title}</span>
@@ -685,9 +687,9 @@ export default function ProjectPage() {
                 </div>
               ) : null}
 
-              {outcome.outcome.skipped.length > 0 ? (
+              {shownOutcome.outcome.skipped.length > 0 ? (
                 <div className="space-y-1">
-                  {outcome.outcome.skipped.map((item, index) => (
+                  {shownOutcome.outcome.skipped.map((item, index) => (
                     <div key={`${item}-${index}`} className="flex items-center gap-2 text-xs text-muted-foreground">
                       <XCircle className="h-3.5 w-3.5 shrink-0" />
                       <span className="truncate">{item}</span>
@@ -696,12 +698,12 @@ export default function ProjectPage() {
                 </div>
               ) : null}
 
-              {outcome.outcome.manual.length > 0 ? (
+              {shownOutcome.outcome.manual.length > 0 ? (
                 <div className="space-y-2 rounded-lg border border-amber-500/30 bg-amber-500/5 p-3">
                   <p className="text-xs font-semibold text-amber-700 dark:text-amber-400">
                     {t("browse.project.manual")}
                   </p>
-                  {outcome.outcome.manual.map((file) => (
+                  {shownOutcome.outcome.manual.map((file) => (
                     <div
                       key={file.fileName}
                       className="flex flex-col gap-1.5 rounded-md bg-card p-2 sm:flex-row sm:items-center"
@@ -739,8 +741,8 @@ export default function ProjectPage() {
             <Button variant="outline" onClick={() => setOutcome(null)}>
               {t("common.close")}
             </Button>
-            {outcome && !isModpack ? (
-              <Button onClick={() => navigate(`/instances/${outcome.instanceId}`)}>
+            {shownOutcome && !isModpack ? (
+              <Button onClick={() => navigate(`/instances/${shownOutcome.instanceId}`)}>
                 {t("common.details")}
               </Button>
             ) : null}

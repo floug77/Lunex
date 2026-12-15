@@ -135,7 +135,7 @@ export function SkinEditor({ account, open, onOpenChange }: Props) {
   const isMicrosoft = account?.kind === "microsoft";
 
   useEffect(() => {
-    if (!account) return;
+    if (!open || !account) return;
     setLookupName(account.username);
     setLookup(null);
     setPresets(readPresets(account.id));

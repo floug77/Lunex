@@ -54,6 +54,7 @@ import { api, isTauri } from "@/lib/api";
 import { toastError } from "@/lib/errors";
 import { formatBytes } from "@/lib/format";
 import { clamp, cn } from "@/lib/utils";
+import { useRetainedValue } from "@/lib/useRetainedValue";
 import { useAppStore } from "@/stores/app";
 import type { AppRelease, IntegrityReport, Settings, UpdateInfo } from "@/types";
 
@@ -153,6 +154,7 @@ export default function SettingsPage() {
   const [updateBusy, setUpdateBusy] = useState(false);
   const [versionsOpen, setVersionsOpen] = useState(false);
   const [pendingVersion, setPendingVersion] = useState<string | null>(null);
+  const shownPendingVersion = useRetainedValue(pendingVersion);
   const [installingVersion, setInstallingVersion] = useState<string | null>(null);
   const [diagnosticsBusy, setDiagnosticsBusy] = useState(false);
   const [settingsQuery, setSettingsQuery] = useState("");
@@ -1327,7 +1329,7 @@ export default function SettingsPage() {
         }}
         title={t("settings.versionConfirmTitle")}
         description={t("settings.versionConfirmDesc", {
-          version: pendingVersion ?? "",
+          version: shownPendingVersion ?? "",
         })}
         confirmLabel={t("settings.versionInstall")}
         cancelLabel={t("common.cancel")}

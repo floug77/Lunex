@@ -45,6 +45,7 @@ import { api } from "@/lib/api";
 import { copyText } from "@/lib/clipboard";
 import { toastError } from "@/lib/errors";
 import { relativeTime } from "@/lib/format";
+import { useRetainedValue } from "@/lib/useRetainedValue";
 import { useAppStore } from "@/stores/app";
 import type { AccountRecord } from "@/types";
 
@@ -69,6 +70,7 @@ export default function Accounts() {
   const [renameTarget, setRenameTarget] = useState<AccountRecord | null>(null);
   const [renameName, setRenameName] = useState("");
   const [renameBusy, setRenameBusy] = useState(false);
+  const shownSkinAccount = useRetainedValue(skinAccount);
 
   const activeId = settings?.activeAccount ?? null;
 
@@ -473,7 +475,7 @@ export default function Accounts() {
       </Dialog>
 
       <SkinEditor
-        account={skinAccount}
+        account={shownSkinAccount}
         open={!!skinAccount}
         onOpenChange={(openState) => !openState && setSkinAccount(null)}
       />

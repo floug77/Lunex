@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
+import { useRetainedValue } from "@/lib/useRetainedValue";
 import {
   Dialog,
   DialogContent,
@@ -32,14 +33,18 @@ export function ConfirmDialog({
   loading,
   onConfirm,
 }: ConfirmDialogProps) {
+  const shownTitle = useRetainedValue(open ? title : null) ?? title;
+  const shownDescription = useRetainedValue<ReactNode>(
+    open ? description ?? null : null,
+  );
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-md">
         <DialogHeader>
-          <DialogTitle>{title}</DialogTitle>
-          {description ? (
+          <DialogTitle>{shownTitle}</DialogTitle>
+          {shownDescription ? (
             <DialogDescription asChild>
-              <div>{description}</div>
+              <div>{shownDescription}</div>
             </DialogDescription>
           ) : null}
         </DialogHeader>
