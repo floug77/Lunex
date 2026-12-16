@@ -13,7 +13,7 @@ import { MediaWidget } from "./MediaWidget";
 import { DropDialog } from "./DropDialog";
 import { isTauri } from "@/lib/api";
 import { api } from "@/lib/api";
-import { beginLayoutGlide, cancelLayoutGlide } from "@/lib/layoutMotion";
+import { initLayoutMotion } from "@/lib/layoutMotion";
 import { toastError } from "@/lib/errors";
 import { useAppStore } from "@/stores/app";
 import { useDownloadsStore } from "@/stores/downloads";
@@ -29,13 +29,7 @@ export function AppShell() {
   const [paletteOpen, setPaletteOpen] = useState(false);
   const settings = useAppStore((state) => state.settings);
 
-  useEffect(() => {
-    const onResize = () => beginLayoutGlide();
-    window.addEventListener("resize", onResize);
-    return () => window.removeEventListener("resize", onResize);
-  }, []);
-
-  useEffect(() => () => cancelLayoutGlide(), []);
+  useEffect(() => initLayoutMotion(), []);
 
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
