@@ -17,6 +17,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { AccountAvatar } from "@/components/common/AccountAvatar";
 import { MediaWidget } from "./MediaWidget";
+import { beginLayoutGlide } from "@/lib/layoutMotion";
 import { cn } from "@/lib/utils";
 import { useAppStore } from "@/stores/app";
 import { activeJobList, useDownloadsStore } from "@/stores/downloads";
@@ -59,6 +60,7 @@ export function Sidebar() {
   );
 
   function toggleCollapsed() {
+    beginLayoutGlide();
     setCollapsed((current) => {
       const next = !current;
       try {

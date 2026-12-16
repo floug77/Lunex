@@ -3,6 +3,7 @@ import i18n from "@/i18n";
 import { api, isTauri } from "@/lib/api";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { parseError } from "@/lib/errors";
+import { beginLayoutGlide } from "@/lib/layoutMotion";
 import type {
   AccountRecord,
   Bootstrap,
@@ -163,11 +164,19 @@ export function applyAppearance(settings: Settings | null) {
     }
   }
 
-  const scale = settings?.uiScale ?? "normal";
-  root.style.fontSize =
-    scale === "small" ? "15px" : scale === "large" ? "17px" : "16px";
-
+  // Toggle the flag before starting a glide so turning reduced motion on
+  // cancels any active motion instead of launching a new one.
   root.classList.toggle("reduce-motion", Boolean(settings?.reduceMotion));
+
+  const scale = settings?.uiScale ?? "normal";
+  const nextFontSize =
+    scale === "small" ? "15px" : scale === "large" ? "17px" : "16px";
+  const fontSizeChanging =
+    root.classList.contains("appearance-ready") &&
+    root.style.fontSize !== "" &&
+    root.style.fontSize !== nextFontSize;
+  if (fontSizeChanging) beginLayoutGlide();
+  root.style.fontSize = nextFontSize;
 
   if (settings?.language && i18n.language !== settings.language) {
     void i18n.changeLanguage(settings.language);
