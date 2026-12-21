@@ -14,7 +14,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-1.5.6-2ea043?style=flat-square" alt="Version 1.5.6">
+  <img src="https://img.shields.io/badge/version-1.5.7-2ea043?style=flat-square" alt="Version 1.5.7">
   <img src="https://img.shields.io/badge/platform-Windows-0078D4?style=flat-square" alt="Windows">
   <img src="https://img.shields.io/badge/Tauri-2-24C8DB?style=flat-square" alt="Tauri 2">
   <img src="https://img.shields.io/badge/React-18-61DAFB?style=flat-square" alt="React 18">
@@ -40,6 +40,23 @@ signed launcher updates.
 
 ### What's new
 
+- **Version-aware mod migration**: copy or move selected mods between instances
+  with the same mod loader (Fabric, Quilt, Forge or NeoForge), with select-all in
+  the dialog. Move mode removes source files only after a successful transfer.
+  If the target uses another Minecraft version, Lunex picks and downloads the
+  compatible Modrinth or CurseForge version automatically instead of copying an
+  incompatible jar, and missing required dependencies can be installed into the
+  target. `.disabled` files keep their state, existing files are reported as
+  conflicts unless replacement is enabled, and mods without a compatible version
+  are listed with the reason instead of being copied.
+- **Mod backups and rollback**: view and manage automatic and manual mod backups
+  per instance, restore a previous set of mods, and rely on automatic safety
+  backups created before deleting, updating, installing, transferring or
+  restoring mods.
+- **Skins work in-game reliably**: publishing an offline skin now succeeds even
+  for nicknames with leftover Lunex account records, and the skin service
+  falls back across Cloudflare HTTPS ports, so CustomSkinLoader and
+  authlib-injector receive the published skin.
 - **Offline accounts**: create a nickname with one click — no registration,
   email or password. Accounts are stored on this device and switch instantly.
   Microsoft accounts remain available for online-mode servers.
@@ -180,6 +197,17 @@ Lunex — это настольный лаунчер для **Minecraft: Java Ed
 
 ### Что нового
 
+- **Перенос модов с подбором версий**: выбранные моды можно перенести между
+  сборками с одинаковым загрузчиком (Fabric, Quilt, Forge или NeoForge). Если
+  версия Minecraft в целевой сборке отличается, лаунчер сам подбирает и
+  скачивает совместимую версию из Modrinth или CurseForge вместо копирования
+  неподходящего jar. Файлы `.disabled` сохраняют состояние, совпадающие файлы
+  показываются как конфликты без включённой замены, а моды без совместимой
+  версии перечисляются с причиной и не копируются.
+- **Скины надёжно работают в игре**: публикация офлайн-скина теперь проходит
+  даже для ников со старыми записями аккаунтов Lunex, а сервис скинов
+  переключается между HTTPS-портами Cloudflare, поэтому CustomSkinLoader и
+  authlib-injector получают опубликованный скин.
 - **Оффлайн-аккаунты**: ник создаётся одним нажатием — без регистрации, почты
   и пароля. Аккаунты хранятся на этом устройстве и переключаются мгновенно.
   Аккаунты Microsoft по-прежнему доступны для серверов с online-mode.

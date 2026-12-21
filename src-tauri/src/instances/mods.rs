@@ -415,6 +415,241 @@ pub fn add_mod_files(instance: &Instance, paths: &Paths, files: &[String]) -> Re
     Ok(added)
 }
 
+pub(crate) fn loader_kind(instance: &Instance) -> String {
+    let kind = instance.loader.kind.trim().to_lowercase();
+    if kind.is_empty() {
+        "vanilla".to_string()
+    } else {
+        kind
+    }
+}
+
+pub(crate) fn is_mod_file_name(file_name: &str) -> bool {
+    if file_name.is_empty() || file_name.contains(['/', '\\']) {
+        return false;
+    }
+    let mut components = Path::new(file_name).components();
+    let single = matches!(components.next(), Some(std::path::Component::Normal(_)))
+        && components.next().is_none();
+    single && (file_name.ends_with(".jar") || file_name.ends_with(".jar.disabled"))
+}
+
+pub(crate) fn counterpart_file_name(file_name: &str) -> Option<String> {
+    if let Some(base) = file_name.strip_suffix(".disabled") {
+        Some(base.to_string())
+    } else if file_name.ends_with(".jar") {
+        Some(format!("{file_name}.disabled"))
+    } else {
+        None
+    }
+}
+
+fn same_file_content(left: &Path, right: &Path) -> bool {
+    match (sha1_file(left), sha1_file(right)) {
+        (Ok(a), Ok(b)) => a.eq_ignore_ascii_case(&b),
+        _ => false,
+    }
+}
+
+pub(crate) fn copy_mod_file(source: &Path, target: &Path) -> Result<()> {
+    let parent = target
+        .parent()
+        .ok_or_else(|| AppError::msg("Некорректный путь к моду"))?;
+    std::fs::create_dir_all(parent)?;
+    let temp = parent.join(format!(
+        ".{}.tmp-{}",
+        target
+            .file_name()
+            .map(|name| name.to_string_lossy().to_string())
+            .unwrap_or_else(|| "mod".into()),
+        uuid::Uuid::new_v4()
+    ));
+    std::fs::copy(source, &temp)
+        .map_err(|e| AppError::io("Не удалось скопировать мод", e))?;
+    if target.exists() {
+        let _ = std::fs::remove_file(target);
+    }
+    if let Err(error) = std::fs::rename(&temp, target) {
+        let _ = std::fs::remove_file(&temp);
+        return Err(AppError::io("Не удалось сохранить мод", error));
+    }
+    Ok(())
+}
+
+pub(crate) fn validate_migration_instances(source: &Instance, target: &Instance) -> Result<()> {
+    if source.id == target.id {
+        return Err(AppError::new(
+            "invalid_target",
+            "Выберите другую целевую сборку.",
+        ));
+    }
+    let source_loader = loader_kind(source);
+    let target_loader = loader_kind(target);
+    if source_loader != target_loader {
+        return Err(AppError::new(
+            "loader_mismatch",
+            format!(
+                "Перенос модов возможен только между сборками с одинаковым загрузчиком ({source_loader} → {target_loader})."
+            ),
+        ));
+    }
+    Ok(())
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum PlaceOutcome {
+    Installed { overwrote: bool },
+    Unchanged,
+    Conflict,
+}
+
+fn matches_content(path: &Path, content_path: &Path, content_sha1: Option<&str>) -> bool {
+    if let Some(expected) = content_sha1.filter(|value| !value.is_empty()) {
+        return sha1_file(path)
+            .map(|actual| actual.eq_ignore_ascii_case(expected))
+            .unwrap_or(false);
+    }
+    same_file_content(content_path, path)
+}
+
+/// Places `content_path` (either a source mod jar or a temporary download) at
+/// `target_dir/file_name`, preserving the existing `.jar` / `.jar.disabled`
+/// conflict rules. When the opposite enabled state already exists in the
+/// target with the same content, it is renamed to the desired state.
+pub(crate) fn place_mod_file(
+    content_path: &Path,
+    content_sha1: Option<&str>,
+    target_dir: &Path,
+    file_name: &str,
+    overwrite: bool,
+) -> Result<PlaceOutcome> {
+    let target_path = target_dir.join(file_name);
+    let counterpart = counterpart_file_name(file_name)
+        .map(|name| target_dir.join(name))
+        .filter(|path| path.is_file());
+
+    if target_path.is_file() {
+        if matches_content(&target_path, content_path, content_sha1) {
+            return Ok(PlaceOutcome::Unchanged);
+        }
+        if !overwrite {
+            return Ok(PlaceOutcome::Conflict);
+        }
+        copy_mod_file(content_path, &target_path)?;
+        if let Some(path) = counterpart {
+            let _ = std::fs::remove_file(path);
+        }
+        return Ok(PlaceOutcome::Installed { overwrote: true });
+    }
+
+    if let Some(path) = counterpart {
+        if matches_content(&path, content_path, content_sha1) {
+            let _ = std::fs::remove_file(&target_path);
+            return match std::fs::rename(&path, &target_path) {
+                Ok(()) => Ok(PlaceOutcome::Installed { overwrote: true }),
+                Err(_) => {
+                    copy_mod_file(content_path, &target_path)?;
+                    let _ = std::fs::remove_file(&path);
+                    Ok(PlaceOutcome::Installed { overwrote: true })
+                }
+            };
+        }
+        if !overwrite {
+            return Ok(PlaceOutcome::Conflict);
+        }
+        copy_mod_file(content_path, &target_path)?;
+        let _ = std::fs::remove_file(&path);
+        return Ok(PlaceOutcome::Installed { overwrote: true });
+    }
+
+    copy_mod_file(content_path, &target_path)?;
+    Ok(PlaceOutcome::Installed { overwrote: false })
+}
+
+fn version_parts(value: &str) -> Vec<i64> {
+    value
+        .split(['.', '-', '+'])
+        .map(|part| part.parse::<i64>().unwrap_or(0))
+        .collect()
+}
+
+fn compare_versions(a: &str, b: &str) -> i64 {
+    let left = version_parts(a);
+    let right = version_parts(b);
+    let length = left.len().max(right.len());
+    for index in 0..length {
+        let x = left.get(index).copied().unwrap_or(0);
+        let y = right.get(index).copied().unwrap_or(0);
+        if x != y {
+            return if x < y { -1 } else { 1 };
+        }
+    }
+    0
+}
+
+pub(crate) fn requirement_allows(requirement: &str, version: &str) -> bool {
+    let raw = requirement.trim();
+    if raw.is_empty() || raw == "*" {
+        return true;
+    }
+    if let Some(captures) = raw
+        .trim_matches(['[', ']', '(', ')'])
+        .split_once(',')
+        .filter(|_| raw.starts_with('[') || raw.starts_with('('))
+    {
+        let low = compare_versions(version, captures.0.trim());
+        let high = compare_versions(version, captures.1.trim());
+        let low_ok = if raw.starts_with('[') { low >= 0 } else { low > 0 };
+        let high_ok = if raw.ends_with(']') { high <= 0 } else { high < 0 };
+        return low_ok && high_ok;
+    }
+    raw.split("||").map(str::trim).any(|group| {
+        if group.contains(['>', '<', '=']) {
+            let mut rest = group;
+            let mut ok = true;
+            while let Some(start) = rest.find(['>', '<', '=']) {
+                let tail = &rest[start..];
+                let operator_len = if tail.starts_with(">=") || tail.starts_with("<=") || tail.starts_with("==") {
+                    2
+                } else {
+                    1
+                };
+                let operator = &tail[..operator_len];
+                let number = tail[operator_len..]
+                    .trim_start()
+                    .split(|c: char| !(c.is_ascii_digit() || c == '.'))
+                    .next()
+                    .unwrap_or_default();
+                if number.is_empty() {
+                    break;
+                }
+                let comparison = compare_versions(version, number);
+                let passed = match operator {
+                    ">=" => comparison >= 0,
+                    "<=" => comparison <= 0,
+                    ">" => comparison > 0,
+                    "<" => comparison < 0,
+                    _ => comparison == 0,
+                };
+                if !passed {
+                    ok = false;
+                    break;
+                }
+                rest = &tail[operator_len + number.len()..];
+            }
+            return ok;
+        }
+        if group.contains('*') || group.contains('x') {
+            let prefix = group.split(['*', 'x']).next().unwrap_or_default().trim_end_matches('.');
+            return version == prefix || version.starts_with(&format!("{prefix}."));
+        }
+        group
+            .split(|c: char| !(c.is_ascii_digit() || c == '.'))
+            .filter(|token| !token.is_empty())
+            .any(|token| token == version)
+    })
+}
+
 pub fn mod_hashes(instance: &Instance, paths: &Paths) -> Result<Vec<(String, String)>> {
     let dir = mods_dir(instance, paths);
     let mut result = Vec::new();
@@ -522,4 +757,130 @@ pub fn delete_pack(instance: &Instance, paths: &Paths, kind: &str, file_name: &s
         std::fs::remove_file(path)?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::instances::{InstanceSettings, LoaderInfo};
+
+    fn test_instance(id: &str, game_version: &str, loader: &str) -> Instance {
+        Instance {
+            id: id.to_string(),
+            name: id.to_string(),
+            icon: None,
+            game_version: game_version.to_string(),
+            loader: LoaderInfo {
+                kind: loader.to_string(),
+                version: "1".into(),
+            },
+            version_id: format!("{game_version}-{loader}"),
+            group: None,
+            created_at: 0,
+            last_played: None,
+            play_time_secs: 0,
+            settings: InstanceSettings::default(),
+        }
+    }
+
+    fn temp_paths() -> Paths {
+        let root = std::env::temp_dir().join(format!(
+            "lunex-mod-migrate-{}",
+            uuid::Uuid::new_v4()
+        ));
+        Paths::new(root)
+    }
+
+    fn write_mod(paths: &Paths, instance_id: &str, name: &str, content: &[u8]) {
+        let dir = paths.instance_dir(instance_id).join("minecraft").join("mods");
+        std::fs::create_dir_all(&dir).expect("create mods dir");
+        std::fs::write(dir.join(name), content).expect("write mod");
+    }
+
+    #[test]
+    fn rejects_loader_mismatch_and_same_instance() {
+        let fabric = test_instance("fabric", "1.21.1", "fabric");
+        let forge = test_instance("forge", "1.21.1", "forge");
+        let error = validate_migration_instances(&fabric, &forge)
+            .expect_err("loader mismatch must fail");
+        assert_eq!(error.code, "loader_mismatch");
+
+        let error = validate_migration_instances(&fabric, &fabric)
+            .expect_err("same instance must fail");
+        assert_eq!(error.code, "invalid_target");
+    }
+
+    #[test]
+    fn places_mods_and_handles_conflicts() {
+        let paths = temp_paths();
+        let source = test_instance("source", "1.21.1", "fabric");
+        let target = test_instance("target", "1.21.4", "fabric");
+        write_mod(&paths, "source", "alpha.jar", b"alpha-v1");
+        write_mod(&paths, "source", "beta.jar.disabled", b"beta-v1");
+        write_mod(&paths, "source", "gamma.jar", b"gamma-v2");
+        write_mod(&paths, "target", "gamma.jar", b"gamma-v1");
+        write_mod(&paths, "target", "beta.jar", b"beta-v1");
+
+        let source_dir = mods_dir(&source, &paths);
+        let target_dir = mods_dir(&target, &paths);
+
+        let alpha = place_mod_file(
+            &source_dir.join("alpha.jar"),
+            None,
+            &target_dir,
+            "alpha.jar",
+            false,
+        )
+        .unwrap();
+        assert_eq!(alpha, PlaceOutcome::Installed { overwrote: false });
+
+        let beta = place_mod_file(
+            &source_dir.join("beta.jar.disabled"),
+            None,
+            &target_dir,
+            "beta.jar.disabled",
+            false,
+        )
+        .unwrap();
+        assert_eq!(beta, PlaceOutcome::Installed { overwrote: true });
+
+        let gamma = place_mod_file(
+            &source_dir.join("gamma.jar"),
+            None,
+            &target_dir,
+            "gamma.jar",
+            false,
+        )
+        .unwrap();
+        assert_eq!(gamma, PlaceOutcome::Conflict);
+
+        assert_eq!(std::fs::read(source_dir.join("alpha.jar")).unwrap(), b"alpha-v1");
+        assert_eq!(std::fs::read(target_dir.join("alpha.jar")).unwrap(), b"alpha-v1");
+        assert!(!target_dir.join("beta.jar").exists());
+        assert_eq!(std::fs::read(target_dir.join("beta.jar.disabled")).unwrap(), b"beta-v1");
+        assert_eq!(std::fs::read(target_dir.join("gamma.jar")).unwrap(), b"gamma-v1");
+
+        let unchanged = place_mod_file(
+            &source_dir.join("alpha.jar"),
+            None,
+            &target_dir,
+            "alpha.jar",
+            true,
+        )
+        .unwrap();
+        assert_eq!(unchanged, PlaceOutcome::Unchanged);
+
+        let overwritten = place_mod_file(
+            &source_dir.join("gamma.jar"),
+            None,
+            &target_dir,
+            "gamma.jar",
+            true,
+        )
+        .unwrap();
+        assert_eq!(overwritten, PlaceOutcome::Installed { overwrote: true });
+        assert_eq!(std::fs::read(target_dir.join("gamma.jar")).unwrap(), b"gamma-v2");
+
+        let _ = std::fs::remove_dir_all(&paths.root);
+    }
 }

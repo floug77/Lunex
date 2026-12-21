@@ -255,6 +255,12 @@ pub async fn apply_update(
             "Это обновление нужно скачать вручную с сайта автора",
         ));
     }
+    crate::content::mod_backups::create_auto_backup(
+        state,
+        instance,
+        paths,
+        "before_update",
+    )?;
     let settings = state.settings();
     let dir = crate::instances::mods_dir(instance, paths);
     std::fs::create_dir_all(&dir)?;

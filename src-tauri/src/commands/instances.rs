@@ -389,6 +389,7 @@ pub fn delete_mod(
 ) -> Result<()> {
     let paths = state.paths();
     let instance = instances::load_instance(&paths, &instance_id)?;
+    crate::content::mod_backups::create_auto_backup(&state, &instance, &paths, "before_delete")?;
     mods::delete_mod(&instance, &paths, &file_name)?;
     let connection = state.db.lock();
     crate::state::db::remove_content(&connection, &instance_id, &file_name)?;
@@ -408,6 +409,89 @@ pub fn add_mods(
     let added = mods::add_mod_files(&instance, &paths, &files)?;
     let _ = app.emit("mods:changed", &instance_id);
     Ok(added)
+}
+
+#[tauri::command]
+pub async fn migrate_mods(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    source_instance_id: String,
+    target_instance_id: String,
+    file_names: Vec<String>,
+    overwrite: bool,
+    delete_source: bool,
+    install_dependencies: bool,
+) -> Result<crate::content::migration::ModMigrationResult> {
+    let paths = state.paths();
+    let source = instances::load_instance(&paths, &source_instance_id)?;
+    let target = instances::load_instance(&paths, &target_instance_id)?;
+    let result = crate::content::migration::migrate_mods(
+        &app,
+        &state,
+        &source,
+        &target,
+        &paths,
+        &file_names,
+        overwrite,
+        delete_source,
+        install_dependencies,
+    )
+    .await?;
+    let _ = app.emit("mods:changed", &target_instance_id);
+    if delete_source {
+        let _ = app.emit("mods:changed", &source_instance_id);
+    }
+    Ok(result)
+}
+
+#[tauri::command]
+pub fn list_mod_backups(
+    state: State<'_, AppState>,
+    instance_id: String,
+) -> Result<Vec<crate::content::mod_backups::ModBackup>> {
+    let paths = state.paths();
+    let instance = instances::load_instance(&paths, &instance_id)?;
+    crate::content::mod_backups::list_backups(&instance, &paths)
+}
+
+#[tauri::command]
+pub fn create_mod_backup(
+    state: State<'_, AppState>,
+    instance_id: String,
+) -> Result<crate::content::mod_backups::ModBackup> {
+    let paths = state.paths();
+    let instance = instances::load_instance(&paths, &instance_id)?;
+    crate::content::mod_backups::create_manual_backup(&state, &instance, &paths)
+}
+
+#[tauri::command]
+pub fn restore_mod_backup(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    instance_id: String,
+    file_name: String,
+) -> Result<usize> {
+    let paths = state.paths();
+    let instance = instances::load_instance(&paths, &instance_id)?;
+    let restored = crate::content::mod_backups::restore_backup(
+        &state,
+        &instance,
+        &paths,
+        &file_name,
+    )?;
+    let _ = app.emit("mods:changed", &instance_id);
+    Ok(restored)
+}
+
+#[tauri::command]
+pub fn delete_mod_backup(
+    state: State<'_, AppState>,
+    instance_id: String,
+    file_name: String,
+) -> Result<()> {
+    let paths = state.paths();
+    let instance = instances::load_instance(&paths, &instance_id)?;
+    crate::content::mod_backups::delete_backup(&instance, &paths, &file_name)
 }
 
 #[tauri::command]
@@ -669,90 +753,6 @@ pub struct ModAnalysis {
     pub missing: Vec<ModIssue>,
 }
 
-fn version_parts(value: &str) -> Vec<i64> {
-    value
-        .split(['.', '-', '+'])
-        .map(|part| part.parse::<i64>().unwrap_or(0))
-        .collect()
-}
-
-fn compare_versions(a: &str, b: &str) -> i64 {
-    let left = version_parts(a);
-    let right = version_parts(b);
-    let length = left.len().max(right.len());
-    for index in 0..length {
-        let x = left.get(index).copied().unwrap_or(0);
-        let y = right.get(index).copied().unwrap_or(0);
-        if x != y {
-            return if x < y { -1 } else { 1 };
-        }
-    }
-    0
-}
-
-fn requirement_allows(requirement: &str, version: &str) -> bool {
-    let raw = requirement.trim();
-    if raw.is_empty() || raw == "*" {
-        return true;
-    }
-    if let Some(captures) = raw
-        .trim_matches(['[', ']', '(', ')'])
-        .split_once(',')
-        .filter(|_| raw.starts_with('[') || raw.starts_with('('))
-    {
-        let low = compare_versions(version, captures.0.trim());
-        let high = compare_versions(version, captures.1.trim());
-        let low_ok = if raw.starts_with('[') { low >= 0 } else { low > 0 };
-        let high_ok = if raw.ends_with(']') { high <= 0 } else { high < 0 };
-        return low_ok && high_ok;
-    }
-    raw.split("||").map(str::trim).any(|group| {
-        if group.contains(['>', '<', '=']) {
-            let mut rest = group;
-            let mut ok = true;
-            while let Some(start) = rest.find(['>', '<', '=']) {
-                let tail = &rest[start..];
-                let operator_len = if tail.starts_with(">=") || tail.starts_with("<=") || tail.starts_with("==") {
-                    2
-                } else {
-                    1
-                };
-                let operator = &tail[..operator_len];
-                let number = tail[operator_len..]
-                    .trim_start()
-                    .split(|c: char| !(c.is_ascii_digit() || c == '.'))
-                    .next()
-                    .unwrap_or_default();
-                if number.is_empty() {
-                    break;
-                }
-                let comparison = compare_versions(version, number);
-                let passed = match operator {
-                    ">=" => comparison >= 0,
-                    "<=" => comparison <= 0,
-                    ">" => comparison > 0,
-                    "<" => comparison < 0,
-                    _ => comparison == 0,
-                };
-                if !passed {
-                    ok = false;
-                    break;
-                }
-                rest = &tail[operator_len + number.len()..];
-            }
-            return ok;
-        }
-        if group.contains('*') || group.contains('x') {
-            let prefix = group.split(['*', 'x']).next().unwrap_or_default().trim_end_matches('.');
-            return version == prefix || version.starts_with(&format!("{prefix}."));
-        }
-        group
-            .split(|c: char| !(c.is_ascii_digit() || c == '.'))
-            .filter(|token| !token.is_empty())
-            .any(|token| token == version)
-    })
-}
-
 #[tauri::command]
 pub fn analyze_mods(
     state: State<'_, AppState>,
@@ -793,7 +793,7 @@ pub fn analyze_mods(
             }
         }
         if let Some(requirement) = entry.minecraft_requirement.as_deref() {
-            if !requirement_allows(requirement, &instance.game_version) {
+            if !mods::requirement_allows(requirement, &instance.game_version) {
                 conflicts.push(ModIssue {
                     title: entry.title.clone(),
                     file_name: entry.file_name.clone(),

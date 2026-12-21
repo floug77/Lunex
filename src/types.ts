@@ -193,6 +193,58 @@ export interface ModEntry {
   dependencies?: string[];
 }
 
+export interface ModMigrationReplacement {
+  sourceFile: string;
+  fileName: string;
+  title: string;
+  fromVersion: string | null;
+  toVersion: string | null;
+  source: string | null;
+  overwroteExisting: boolean;
+}
+
+export interface ModMigrationIssue {
+  sourceFile: string;
+  title: string;
+  reason: string;
+  detail: string | null;
+  projectUrl: string | null;
+}
+
+export interface ModMigrationDependency {
+  sourceFile: string;
+  projectId: string;
+  versionId: string | null;
+  title: string;
+  version: string | null;
+  fileName: string;
+  source: string | null;
+}
+
+export interface ModBackup {
+  fileName: string;
+  size: number;
+  createdAt: number;
+  automatic: boolean;
+  reason: string;
+  modCount: number;
+}
+
+export interface ModMigrationResult {
+  copied: string[];
+  replaced: ModMigrationReplacement[];
+  overwritten: string[];
+  unchanged: string[];
+  moved: string[];
+  dependencies: ModMigrationDependency[];
+  unresolvedDependencies: ModMigrationIssue[];
+  conflicts: string[];
+  missing: string[];
+  failed: string[];
+  unavailable: ModMigrationIssue[];
+  warnings: string[];
+}
+
 export interface PackEntry {
   fileName: string;
   title: string;

@@ -1,5 +1,7 @@
 
 pub mod curseforge;
+pub mod migration;
+pub mod mod_backups;
 pub mod modpack;
 pub mod modrinth;
 pub mod updates;
@@ -380,6 +382,14 @@ async fn install_recursive(
     };
     std::fs::create_dir_all(&dir)?;
     let dest = dir.join(&file.filename);
+    if kind == "mod" && dest.is_file() {
+        crate::content::mod_backups::create_auto_backup(
+            state,
+            instance,
+            paths,
+            "before_install",
+        )?;
+    }
 
     let mut download = DownloadFile::new(file.url.clone().unwrap_or_default(), dest.clone());
     download.sha1 = file.sha1.clone().filter(|s| !s.is_empty());

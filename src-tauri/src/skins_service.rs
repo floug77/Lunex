@@ -53,6 +53,42 @@ fn fallback_url(base: &str, port: u16) -> Option<String> {
     Some(url.as_str().trim_end_matches('/').to_string())
 }
 
+/// Expands a configured base URL into candidates. A base saved with a
+/// Cloudflare fallback port (for example `:8443`) is normalized back to the
+/// default HTTPS origin, so a blocked port can fall back to the others.
+fn candidate_urls(base: &str) -> Vec<String> {
+    if let Ok(url) = reqwest::Url::parse(base) {
+        if url.scheme() == "https" {
+            if let Some(port) = url.port() {
+                if FALLBACK_PORTS.contains(&port) {
+                    let mut clean = url.clone();
+                    let _ = clean.set_port(None);
+                    let mut candidates = vec![
+                        clean.as_str().trim_end_matches('/').to_string(),
+                    ];
+                    for fallback in FALLBACK_PORTS {
+                        if let Some(candidate) = fallback_url(clean.as_str(), fallback) {
+                            if !candidates.contains(&candidate) {
+                                candidates.push(candidate);
+                            }
+                        }
+                    }
+                    return candidates;
+                }
+            }
+        }
+    }
+    let mut candidates = vec![base.to_string()];
+    for port in FALLBACK_PORTS {
+        if let Some(url) = fallback_url(base, port) {
+            if !candidates.contains(&url) {
+                candidates.push(url);
+            }
+        }
+    }
+    candidates
+}
+
 async fn probe(http: &reqwest::Client, url: String) -> bool {
     // Any HTTP answer means the host is reachable; a custom service may not
     // implement /health, so a 404 still proves that TCP and TLS work.
@@ -79,14 +115,7 @@ pub async fn resolve(http: &reqwest::Client, settings: &Settings) -> Option<Stri
         }
     }
 
-    let mut candidates = vec![base.clone()];
-    for port in FALLBACK_PORTS {
-        if let Some(url) = fallback_url(&base, port) {
-            if !candidates.contains(&url) {
-                candidates.push(url);
-            }
-        }
-    }
+    let candidates = candidate_urls(&base);
 
     use futures::StreamExt;
     let mut pending = futures::stream::FuturesUnordered::new();
@@ -400,4 +429,32 @@ pub fn is_published(paths: &Paths, username: &str, bytes: &[u8]) -> bool {
 
 fn sha256_hex(bytes: &[u8]) -> String {
     hex::encode(Sha256::digest(bytes))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn fallback_ports_normalize_explicit_fallback_base() {
+        let candidates =
+            candidate_urls("https://lunex-skins.floug77.workers.dev:8443");
+        assert_eq!(
+            candidates.first().map(String::as_str),
+            Some("https://lunex-skins.floug77.workers.dev")
+        );
+        for port in FALLBACK_PORTS {
+            let expected = format!(
+                "https://lunex-skins.floug77.workers.dev:{port}"
+            );
+            assert!(candidates.contains(&expected), "missing {expected}");
+        }
+    }
+
+    #[test]
+    fn plain_base_keeps_default_origin_and_adds_fallbacks() {
+        let candidates = candidate_urls("https://lunex-skins.floug77.workers.dev");
+        assert_eq!(candidates.first().map(String::as_str), Some("https://lunex-skins.floug77.workers.dev"));
+        assert!(candidates.len() >= 2);
+    }
 }

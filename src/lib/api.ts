@@ -20,7 +20,9 @@ import type {
   LoaderVersion,
   MediaSnapshot,
   ModAnalysis,
+  ModBackup,
   ModEntry,
+  ModMigrationResult,
   ModpackInfo,
   ModpackInstallResult,
   ModUpdate,
@@ -173,6 +175,30 @@ export const api = {
     call<void>("delete_mod", { instanceId, fileName }),
   addMods: (instanceId: string, files: string[]) =>
     call<string[]>("add_mods", { instanceId, files }),
+  migrateMods: (
+    sourceInstanceId: string,
+    targetInstanceId: string,
+    fileNames: string[],
+    overwrite: boolean,
+    deleteSource: boolean,
+    installDependencies: boolean,
+  ) =>
+    call<ModMigrationResult>("migrate_mods", {
+      sourceInstanceId,
+      targetInstanceId,
+      fileNames,
+      overwrite,
+      deleteSource,
+      installDependencies,
+    }),
+  listModBackups: (instanceId: string) =>
+    call<ModBackup[]>("list_mod_backups", { instanceId }),
+  createModBackup: (instanceId: string) =>
+    call<ModBackup>("create_mod_backup", { instanceId }),
+  restoreModBackup: (instanceId: string, fileName: string) =>
+    call<number>("restore_mod_backup", { instanceId, fileName }),
+  deleteModBackup: (instanceId: string, fileName: string) =>
+    call<void>("delete_mod_backup", { instanceId, fileName }),
   checkModUpdates: (instanceId: string) =>
     call<UpdateCheckResult>("check_mod_updates", { instanceId }),
   updateMod: (instanceId: string, update: ModUpdate) =>

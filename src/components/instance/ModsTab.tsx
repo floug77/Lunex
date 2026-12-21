@@ -1,14 +1,20 @@
 import { useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { open } from "@tauri-apps/plugin-dialog";
 import {
   AlertTriangle,
+  ArrowRightLeft,
+  Copy,
   Download,
   ExternalLink,
   FileArchive,
+  History,
+  PackagePlus,
   Plus,
   RefreshCw,
+  RotateCcw,
+  Scissors,
   Search,
   Trash2,
   Upload,
@@ -17,15 +23,41 @@ import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { Segmented } from "@/components/ui/segmented";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
+import { ConfirmDialog } from "@/components/common/ConfirmDialog";
 import { EmptyState } from "@/components/common/EmptyState";
 import { Reveal } from "@/components/common/Reveal";
 import { api, isTauri } from "@/lib/api";
 import { toastError } from "@/lib/errors";
-import { formatBytes, loaderLabel } from "@/lib/format";
+import { formatBytes, formatDate, loaderLabel } from "@/lib/format";
 import { useImageSrc } from "@/lib/useImage";
-import type { Instance, ModEntry, ModUpdate } from "@/types";
+import { useAppStore } from "@/stores/app";
+import type {
+  Instance,
+  ModBackup,
+  ModEntry,
+  ModMigrationIssue,
+  ModMigrationResult,
+  ModUpdate,
+} from "@/types";
 
 function compareVersions(a: string, b: string): number {
   const left = a.split(/[.-]/).map((part) => Number.parseInt(part, 10) || 0);
@@ -107,17 +139,256 @@ function ModIcon({ mod }: { mod: ModEntry }) {
 
 export function ModsTab({ instance }: { instance: Instance }) {
   const { t } = useTranslation();
+  const queryClient = useQueryClient();
   const [search, setSearch] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
   const [hiddenMods, setHiddenMods] = useState<Set<string>>(() => new Set());
   const deleteTimers = useRef<Map<string, number>>(new Map());
   const [updates, setUpdates] = useState<ModUpdate[] | null>(null);
   const [warnings, setWarnings] = useState<string[]>([]);
+  const [migrateOpen, setMigrateOpen] = useState(false);
+  const [migrateTarget, setMigrateTarget] = useState("");
+  const [migrateSelection, setMigrateSelection] = useState<Set<string>>(() => new Set());
+  const [migrateOverwrite, setMigrateOverwrite] = useState(false);
+  const [migrateMove, setMigrateMove] = useState(false);
+  const [migrateDependencies, setMigrateDependencies] = useState(true);
+  const [migrateBusy, setMigrateBusy] = useState(false);
+  const [migrateResult, setMigrateResult] = useState<ModMigrationResult | null>(null);
+  const [backupsOpen, setBackupsOpen] = useState(false);
+  const [backupBusy, setBackupBusy] = useState<string | null>(null);
+  const [restoreBackupTarget, setRestoreBackupTarget] = useState<ModBackup | null>(null);
+  const [deleteBackupTarget, setDeleteBackupTarget] = useState<ModBackup | null>(null);
+  const instances = useAppStore((state) => state.instances);
 
   const mods = useQuery({
     queryKey: ["mods", instance.id],
     queryFn: () => api.listMods(instance.id),
   });
+
+  const backups = useQuery({
+    queryKey: ["mod-backups", instance.id],
+    queryFn: () => api.listModBackups(instance.id),
+    enabled: backupsOpen,
+  });
+
+  const loaderKey = (kind?: string) => (kind ?? "").trim().toLowerCase() || "vanilla";
+  const compatibleTargets = useMemo(
+    () =>
+      instances.filter(
+        (candidate) =>
+          candidate.id !== instance.id &&
+          loaderKey(candidate.loader.type) === loaderKey(instance.loader.type),
+      ),
+    [instances, instance.id, instance.loader.type],
+  );
+  const selectedTarget = compatibleTargets.find((candidate) => candidate.id === migrateTarget) ?? null;
+  const modCount = mods.data?.length ?? 0;
+  const allMigrateSelected = modCount > 0 && migrateSelection.size === modCount;
+  const backupList = backups.data ?? [];
+
+  function openMigrate() {
+    const list = mods.data ?? [];
+    setMigrateTarget(compatibleTargets[0]?.id ?? "");
+    setMigrateSelection(new Set(list.map((mod) => mod.fileName)));
+    setMigrateOverwrite(false);
+    setMigrateMove(false);
+    setMigrateDependencies(true);
+    setMigrateResult(null);
+    setMigrateOpen(true);
+  }
+
+  function toggleMigrateSelection(fileName: string, checked: boolean) {
+    setMigrateSelection((prev) => {
+      const next = new Set(prev);
+      if (checked) next.add(fileName);
+      else next.delete(fileName);
+      return next;
+    });
+  }
+
+  function setAllMigrateSelection(checked: boolean) {
+    const list = mods.data ?? [];
+    setMigrateSelection(
+      checked ? new Set(list.map((mod) => mod.fileName)) : new Set(),
+    );
+  }
+
+  function migrationIssueLabel(issue: ModMigrationIssue): string {
+    if (issue.reason === "not_in_catalog") {
+      return t("detail.mods.migrateReasonNotInCatalog");
+    }
+    if (issue.reason === "manual_download") {
+      return t("detail.mods.migrateReasonManualDownload");
+    }
+    if (issue.reason === "curseforge_key_missing") {
+      return t("detail.mods.migrateReasonCurseForgeKeyMissing");
+    }
+    if (issue.reason === "lookup_failed") {
+      return t("detail.mods.migrateReasonLookupFailed", {
+        detail: issue.detail ?? "—",
+      });
+    }
+    if (issue.reason === "no_compatible_version") {
+      return t("detail.mods.migrateReasonNoCompatibleVersion", {
+        version: selectedTarget?.gameVersion ?? "—",
+        loader: selectedTarget ? loaderLabel(selectedTarget.loader.type) : "—",
+      });
+    }
+    if (issue.reason === "dependency_unknown") {
+      return t("detail.mods.migrateReasonDependencyUnknown", {
+        detail: issue.detail ?? issue.title,
+      });
+    }
+    if (issue.reason === "dependency_conflict") {
+      return t("detail.mods.migrateReasonDependencyConflict", {
+        detail: issue.detail ?? issue.title,
+      });
+    }
+    if (issue.reason === "dependency_invalid_name") {
+      return t("detail.mods.migrateReasonDependencyInvalidName");
+    }
+    if (issue.reason === "install_failed") {
+      return t("detail.mods.migrateReasonInstallFailed", {
+        detail: issue.detail ?? "—",
+      });
+    }
+    return t("detail.mods.migrateReasonUnknown");
+  }
+
+  function backupReasonLabel(reason: string): string {
+    switch (reason) {
+      case "manual":
+        return t("detail.mods.backupReasonManual");
+      case "before_delete":
+        return t("detail.mods.backupReasonBeforeDelete");
+      case "before_update":
+        return t("detail.mods.backupReasonBeforeUpdate");
+      case "before_install":
+        return t("detail.mods.backupReasonBeforeInstall");
+      case "before_migrate":
+        return t("detail.mods.backupReasonBeforeMigrate");
+      case "before_migrate_move":
+        return t("detail.mods.backupReasonBeforeMigrateMove");
+      case "before_restore":
+        return t("detail.mods.backupReasonBeforeRestore");
+      default:
+        return t("detail.mods.backupReasonOther");
+    }
+  }
+
+  async function createBackup() {
+    setBackupBusy("create");
+    try {
+      await api.createModBackup(instance.id);
+      await queryClient.invalidateQueries({
+        queryKey: ["mod-backups", instance.id],
+      });
+      await backups.refetch();
+      toast.success(t("detail.mods.backupCreated"));
+    } catch (error) {
+      toastError(t, error);
+    } finally {
+      setBackupBusy(null);
+    }
+  }
+
+  async function restoreBackup() {
+    if (!restoreBackupTarget) return;
+    setBackupBusy(restoreBackupTarget.fileName);
+    try {
+      const restored = await api.restoreModBackup(
+        instance.id,
+        restoreBackupTarget.fileName,
+      );
+      await mods.refetch();
+      await queryClient.invalidateQueries({
+        queryKey: ["mod-backups", instance.id],
+      });
+      await backups.refetch();
+      toast.success(t("detail.mods.backupRestored", { count: restored }));
+      setRestoreBackupTarget(null);
+    } catch (error) {
+      toastError(t, error);
+    } finally {
+      setBackupBusy(null);
+    }
+  }
+
+  async function removeBackup() {
+    if (!deleteBackupTarget) return;
+    setBackupBusy(deleteBackupTarget.fileName);
+    try {
+      await api.deleteModBackup(instance.id, deleteBackupTarget.fileName);
+      await queryClient.invalidateQueries({
+        queryKey: ["mod-backups", instance.id],
+      });
+      await backups.refetch();
+      toast.success(t("common.deleted"));
+      setDeleteBackupTarget(null);
+    } catch (error) {
+      toastError(t, error);
+    } finally {
+      setBackupBusy(null);
+    }
+  }
+
+  async function submitMigrate() {
+    if (!migrateTarget) return;
+    const files = [...migrateSelection];
+    if (files.length === 0) {
+      toast.error(t("detail.mods.migrateNoMods"));
+      return;
+    }
+    setMigrateBusy(true);
+    try {
+      const result = await api.migrateMods(
+        instance.id,
+        migrateTarget,
+        files,
+        migrateOverwrite,
+        migrateMove,
+        migrateDependencies,
+      );
+      setMigrateResult(result);
+      await queryClient.invalidateQueries({ queryKey: ["mods", migrateTarget] });
+      await queryClient.invalidateQueries({
+        queryKey: ["mod-backups", migrateTarget],
+      });
+      if (result.moved.length > 0) {
+        await queryClient.invalidateQueries({ queryKey: ["mods", instance.id] });
+        await queryClient.invalidateQueries({
+          queryKey: ["mod-backups", instance.id],
+        });
+      }
+      const done =
+        result.copied.length + result.overwritten.length + result.replaced.length;
+      if (done > 0 || result.moved.length > 0) {
+        toast.success(
+          t("detail.mods.migrateDone", {
+            copied: result.copied.length,
+            replaced: result.replaced.length,
+            overwritten: result.overwritten.length,
+            unchanged: result.unchanged.length,
+          }),
+        );
+      }
+      if (
+        result.conflicts.length === 0 &&
+        result.missing.length === 0 &&
+        result.failed.length === 0 &&
+        result.unavailable.length === 0 &&
+        result.unresolvedDependencies.length === 0
+      ) {
+        setMigrateOpen(false);
+      } else if (result.conflicts.length > 0) {
+        toast.message(t("detail.mods.migrateConflicts", { count: result.conflicts.length }));
+      }
+    } catch (error) {
+      toastError(t, error);
+    } finally {
+      setMigrateBusy(false);
+    }
+  }
 
   const filtered = useMemo(() => {
     const needle = search.trim().toLowerCase();
@@ -342,6 +613,23 @@ export function ModsTab({ instance }: { instance: Instance }) {
           <Button
             variant="outline"
             size="sm"
+            onClick={openMigrate}
+            disabled={!mods.data || mods.data.length === 0}
+          >
+            <ArrowRightLeft className="h-4 w-4" />
+            {t("detail.mods.migrate")}
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => setBackupsOpen(true)}
+          >
+            <History className="h-4 w-4" />
+            {t("detail.mods.backups")}
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
             onClick={() => void checkUpdates()}
             loading={busy === "check"}
           >
@@ -543,6 +831,396 @@ export function ModsTab({ instance }: { instance: Instance }) {
           ))}
         </div>
       )}
+
+      <Dialog open={migrateOpen} onOpenChange={setMigrateOpen}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle>{t("detail.mods.migrateTitle")}</DialogTitle>
+            <DialogDescription>{t("detail.mods.migrateDesc")}</DialogDescription>
+          </DialogHeader>
+          {compatibleTargets.length === 0 ? (
+            <p className="text-sm text-muted-foreground">
+              {t("detail.mods.migrateNoTargets", {
+                loader: loaderLabel(instance.loader.type),
+              })}
+            </p>
+          ) : (
+            <div className="space-y-4">
+              <div className="space-y-1.5">
+                <p className="text-xs font-medium text-muted-foreground">
+                  {t("detail.mods.migrateTarget")}
+                </p>
+                <Select
+                  value={migrateTarget}
+                  onValueChange={(value) => {
+                    setMigrateTarget(value);
+                    setMigrateResult(null);
+                  }}
+                >
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {compatibleTargets.map((candidate) => (
+                      <SelectItem key={candidate.id} value={candidate.id}>
+                        {candidate.name} · {candidate.gameVersion} ·{" "}
+                        {loaderLabel(candidate.loader.type)}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="flex cursor-pointer items-center gap-2">
+                    <Checkbox
+                      checked={allMigrateSelected}
+                      onCheckedChange={(checked) =>
+                        setAllMigrateSelection(checked === true)
+                      }
+                    />
+                    <span className="text-xs font-medium text-muted-foreground">
+                      {t("detail.mods.migrateSelectAll")}
+                    </span>
+                  </label>
+                  <span className="text-[11px] text-muted-foreground">
+                    {t("detail.mods.migrateSelected", { count: migrateSelection.size })}
+                  </span>
+                </div>
+                <div className="max-h-64 space-y-1 overflow-y-auto rounded-2xl bg-muted/40 p-1">
+                  {(mods.data ?? []).map((mod) => {
+                    const requirement = mod.minecraftRequirement?.trim();
+                    const versionMismatch =
+                      Boolean(requirement) &&
+                      selectedTarget !== null &&
+                      !requirementMatches(requirement!, selectedTarget.gameVersion);
+                    return (
+                      <label
+                        key={mod.fileName}
+                        className="flex cursor-pointer items-center gap-2.5 rounded-xl p-2 transition-colors hover:bg-accent/50"
+                      >
+                        <Checkbox
+                          checked={migrateSelection.has(mod.fileName)}
+                          onCheckedChange={(checked) =>
+                            toggleMigrateSelection(mod.fileName, checked === true)
+                          }
+                        />
+                        <ModIcon mod={mod} />
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-xs font-medium">{mod.title}</p>
+                          <p className="truncate text-[11px] text-muted-foreground">
+                            {mod.fileName}
+                          </p>
+                          {versionMismatch ? (
+                            <p className="mt-0.5 text-[10px] leading-snug text-amber-600 dark:text-amber-400">
+                              {t("detail.mods.migrateVersionAdapt", {
+                                range: requirement ?? "",
+                              })}
+                            </p>
+                          ) : null}
+                        </div>
+                        {!mod.enabled ? (
+                          <Badge variant="secondary" className="text-[10px]">
+                            {t("common.disabled")}
+                          </Badge>
+                        ) : null}
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
+              <div className="space-y-2">
+                <p className="text-xs font-medium text-muted-foreground">
+                  {t("detail.mods.migrateMode")}
+                </p>
+                <Segmented
+                  value={migrateMove ? "move" : "copy"}
+                  onChange={(value) => setMigrateMove(value === "move")}
+                  size="sm"
+                  options={[
+                    {
+                      value: "copy",
+                      label: t("detail.mods.migrateModeCopy"),
+                      icon: Copy,
+                    },
+                    {
+                      value: "move",
+                      label: t("detail.mods.migrateModeMove"),
+                      icon: Scissors,
+                    },
+                  ]}
+                />
+                <p className="text-[11px] leading-snug text-muted-foreground">
+                  {migrateMove
+                    ? t("detail.mods.migrateMoveHint")
+                    : t("detail.mods.migrateCopyHint")}
+                </p>
+              </div>
+              <div className="space-y-2">
+                <label className="flex cursor-pointer items-center gap-2.5 text-sm">
+                  <Checkbox
+                    checked={migrateOverwrite}
+                    onCheckedChange={(checked) => setMigrateOverwrite(checked === true)}
+                  />
+                  <span>{t("detail.mods.migrateOverwrite")}</span>
+                </label>
+                <label className="flex cursor-pointer items-center gap-2.5 text-sm">
+                  <Checkbox
+                    checked={migrateDependencies}
+                    onCheckedChange={(checked) => setMigrateDependencies(checked === true)}
+                  />
+                  <span>{t("detail.mods.migrateInstallDependencies")}</span>
+                </label>
+              </div>
+              {migrateBusy ? (
+                <p className="text-xs text-muted-foreground">
+                  {t("detail.mods.migrateWorking")}
+                </p>
+              ) : null}
+              {migrateResult ? (
+                <div className="space-y-1.5 rounded-2xl bg-muted/50 p-3 text-[11px] text-muted-foreground">
+                  <p>
+                    {t("detail.mods.migrateDone", {
+                      copied: migrateResult.copied.length,
+                      replaced: migrateResult.replaced.length,
+                      overwritten: migrateResult.overwritten.length,
+                      unchanged: migrateResult.unchanged.length,
+                    })}
+                  </p>
+                  {migrateResult.moved.length > 0 ? (
+                    <p>
+                      {t("detail.mods.migrateMoved", {
+                        count: migrateResult.moved.length,
+                      })}
+                    </p>
+                  ) : null}
+                  {migrateResult.dependencies.length > 0 ? (
+                    <div className="space-y-0.5">
+                      <p>
+                        {t("detail.mods.migrateDependencies", {
+                          count: migrateResult.dependencies.length,
+                        })}
+                      </p>
+                      <div className="max-h-28 space-y-0.5 overflow-y-auto rounded-xl bg-background/60 p-2">
+                        {migrateResult.dependencies.map((item) => (
+                          <p
+                            key={`${item.sourceFile}-${item.projectId}-${item.versionId ?? ""}`}
+                            className="truncate"
+                          >
+                            {item.title}
+                            {item.version ? ` · ${item.version}` : ""} → {item.fileName}
+                          </p>
+                        ))}
+                      </div>
+                    </div>
+                  ) : null}
+                  {migrateResult.unresolvedDependencies.length > 0 ? (
+                    <div className="space-y-1 text-amber-600 dark:text-amber-400">
+                      <p>
+                        {t("detail.mods.migrateUnresolvedDependencies", {
+                          count: migrateResult.unresolvedDependencies.length,
+                        })}
+                      </p>
+                      <div className="max-h-28 space-y-0.5 overflow-y-auto">
+                        {migrateResult.unresolvedDependencies.map((item, index) => (
+                          <p
+                            key={`${item.sourceFile}-${item.title}-${index}`}
+                            className="text-[11px]"
+                          >
+                            {item.title}: {migrationIssueLabel(item)}
+                          </p>
+                        ))}
+                      </div>
+                    </div>
+                  ) : null}
+                  {migrateResult.replaced.length > 0 ? (
+                    <div className="max-h-28 space-y-0.5 overflow-y-auto rounded-xl bg-background/60 p-2">
+                      {migrateResult.replaced.map((item) => (
+                        <p key={item.sourceFile} className="truncate">
+                          {item.title} · {item.fromVersion ?? "—"} → {item.toVersion ?? "—"}
+                          {item.source === "curseforge"
+                            ? " · CurseForge"
+                            : item.source === "modrinth"
+                              ? " · Modrinth"
+                              : ""}
+                        </p>
+                      ))}
+                    </div>
+                  ) : null}
+                  {migrateResult.conflicts.length > 0 ? (
+                    <p className="text-amber-600 dark:text-amber-400">
+                      {t("detail.mods.migrateConflicts", {
+                        count: migrateResult.conflicts.length,
+                      })}
+                    </p>
+                  ) : null}
+                  {migrateResult.missing.length > 0 ? (
+                    <p className="text-destructive">
+                      {t("detail.mods.migrateMissing", { count: migrateResult.missing.length })}
+                    </p>
+                  ) : null}
+                  {migrateResult.failed.length > 0 ? (
+                    <p className="text-destructive">
+                      {t("detail.mods.migrateFailed", { count: migrateResult.failed.length })}
+                    </p>
+                  ) : null}
+                  {migrateResult.unavailable.length > 0 ? (
+                    <div className="space-y-1 text-destructive">
+                      <p>
+                        {t("detail.mods.migrateUnavailable", {
+                          count: migrateResult.unavailable.length,
+                        })}
+                      </p>
+                      <div className="max-h-28 space-y-0.5 overflow-y-auto">
+                        {migrateResult.unavailable.map((item) => (
+                          <p key={item.sourceFile} className="text-[11px]">
+                            {item.title}: {migrationIssueLabel(item)}
+                          </p>
+                        ))}
+                      </div>
+                    </div>
+                  ) : null}
+                  {migrateResult.warnings.length > 0 ? (
+                    <div className="space-y-0.5">
+                      <p>{t("detail.mods.migrateWarnings")}</p>
+                      {migrateResult.warnings.map((warning, index) => (
+                        <p key={`${index}-${warning}`}>{warning}</p>
+                      ))}
+                    </div>
+                  ) : null}
+                </div>
+              ) : null}
+            </div>
+          )}
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setMigrateOpen(false)}>
+              {t("common.cancel")}
+            </Button>
+            {compatibleTargets.length > 0 ? (
+              <Button
+                onClick={() => void submitMigrate()}
+                disabled={!migrateTarget || migrateSelection.size === 0}
+                loading={migrateBusy}
+              >
+                {migrateMove ? (
+                  <Scissors className="h-4 w-4" />
+                ) : (
+                  <Copy className="h-4 w-4" />
+                )}
+                {migrateMove
+                  ? t("detail.mods.migrateActionMove")
+                  : t("detail.mods.migrateActionCopy")}
+              </Button>
+            ) : null}
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={backupsOpen} onOpenChange={setBackupsOpen}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle>{t("detail.mods.backupsTitle")}</DialogTitle>
+            <DialogDescription>{t("detail.mods.backupsDesc")}</DialogDescription>
+          </DialogHeader>
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+            <p className="text-[11px] leading-snug text-muted-foreground">
+              {t("detail.mods.backupsAutoHint")}
+            </p>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => void createBackup()}
+              loading={backupBusy === "create"}
+              disabled={modCount === 0}
+            >
+              <PackagePlus className="h-3.5 w-3.5" />
+              {t("detail.mods.backupCreate")}
+            </Button>
+          </div>
+          <div className="max-h-72 space-y-1.5 overflow-y-auto rounded-2xl bg-muted/40 p-1.5">
+            {backups.isPending ? (
+              <p className="p-2 text-xs text-muted-foreground">{t("common.loading")}</p>
+            ) : backupList.length === 0 ? (
+              <p className="p-2 text-xs text-muted-foreground">
+                {t("detail.mods.backupsEmpty")}
+              </p>
+            ) : (
+              backupList.map((entry) => (
+                <div
+                  key={entry.fileName}
+                  className="flex items-center gap-2.5 rounded-xl bg-card p-2.5"
+                >
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-1.5">
+                      <p className="truncate text-xs font-medium">
+                        {backupReasonLabel(entry.reason)}
+                      </p>
+                      {entry.automatic ? (
+                        <Badge variant="secondary" className="text-[10px]">
+                          {t("detail.mods.backupAutomatic")}
+                        </Badge>
+                      ) : null}
+                    </div>
+                    <p className="truncate text-[11px] text-muted-foreground">
+                      {formatDate(entry.createdAt)} · {formatBytes(entry.size)} ·{" "}
+                      {t("detail.mods.backupModCount", { count: entry.modCount })}
+                    </p>
+                  </div>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setRestoreBackupTarget(entry)}
+                    disabled={backupBusy !== null}
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" />
+                    {t("detail.mods.backupRestore")}
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    className="text-muted-foreground hover:text-destructive"
+                    onClick={() => setDeleteBackupTarget(entry)}
+                    disabled={backupBusy !== null}
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </Button>
+                </div>
+              ))
+            )}
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setBackupsOpen(false)}>
+              {t("common.close")}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <ConfirmDialog
+        open={!!restoreBackupTarget}
+        onOpenChange={(open) => {
+          if (!open) setRestoreBackupTarget(null);
+        }}
+        title={t("detail.mods.backupRestoreConfirm")}
+        description={t("detail.mods.backupRestoreDesc")}
+        confirmLabel={t("detail.mods.backupRestore")}
+        cancelLabel={t("common.cancel")}
+        loading={!!restoreBackupTarget && backupBusy === restoreBackupTarget.fileName}
+        onConfirm={() => void restoreBackup()}
+      />
+      <ConfirmDialog
+        open={!!deleteBackupTarget}
+        onOpenChange={(open) => {
+          if (!open) setDeleteBackupTarget(null);
+        }}
+        title={t("detail.mods.backupDeleteConfirm")}
+        description={t("detail.mods.backupDeleteDesc")}
+        confirmLabel={t("common.delete")}
+        cancelLabel={t("common.cancel")}
+        destructive
+        loading={!!deleteBackupTarget && backupBusy === deleteBackupTarget.fileName}
+        onConfirm={() => void removeBackup()}
+      />
     </div>
   );
 }

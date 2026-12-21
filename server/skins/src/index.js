@@ -207,9 +207,41 @@ async function route(request, env) {
   return json({ error: "not_found", errorMessage: "Unknown endpoint" }, 404);
 }
 
+function cacheKey(origin, path) {
+  return new Request(`${origin}${path}`, { method: "GET" });
+}
+
+function profileCacheKey(origin, uuid) {
+  const compact = uuid.replace(/-/g, "").toLowerCase();
+  return cacheKey(origin, `/sessionserver/session/minecraft/profile/${compact}`);
+}
+
+function cslCacheKey(origin, name) {
+  return cacheKey(origin, `/skins/${name.toLowerCase()}.json`);
+}
+
+/**
+ * Drops cached profile and CustomSkinLoader responses for a nickname, so a
+ * freshly published or removed skin is visible right away instead of after
+ * the 30-60 second edge cache expires.
+ */
+async function purgeSkinCache(request, name) {
+  const origin = new URL(request.url).origin;
+  const uuid = offlineUuid(name);
+  const dashed = `${uuid.slice(0, 8)}-${uuid.slice(8, 12)}-${uuid.slice(12, 16)}-${uuid.slice(16, 20)}-${uuid.slice(20)}`;
+  const cache = caches.default;
+  await Promise.all([
+    cache.delete(profileCacheKey(origin, uuid)),
+    cache.delete(profileCacheKey(origin, dashed)),
+    cache.delete(cslCacheKey(origin, name)),
+  ]);
+}
+
 async function profile(request, env, rawUuid) {
   const cache = caches.default;
-  const cached = await cache.match(request);
+  const origin = new URL(request.url).origin;
+  const key = profileCacheKey(origin, rawUuid);
+  const cached = await cache.match(key);
   if (cached) return cached;
 
   const uuid = rawUuid.replace(/-/g, "").toLowerCase();
@@ -218,7 +250,6 @@ async function profile(request, env, rawUuid) {
     return proxyMojangProfile(request, uuid);
   }
   const record = JSON.parse(raw);
-  const origin = new URL(request.url).origin;
   const textures = {
     timestamp: Date.now(),
     profileId: uuid,
@@ -243,7 +274,7 @@ async function profile(request, env, rawUuid) {
     200,
     { "Cache-Control": "public, max-age=30" },
   );
-  await cache.put(request, response.clone());
+  await cache.put(key, response.clone());
   return response;
 }
 
@@ -437,7 +468,9 @@ async function texture(request, env, hash) {
 
 async function cslSkin(request, env, name) {
   const cache = caches.default;
-  const cached = await cache.match(request);
+  const origin = new URL(request.url).origin;
+  const key = cslCacheKey(origin, name);
+  const cached = await cache.match(key);
   if (cached) return cached;
 
   const uuid = await env.SKINS.get(`name:${name.toLowerCase()}`);
@@ -449,7 +482,6 @@ async function cslSkin(request, env, name) {
     return json({ error: "not_found", errorMessage: "Skin not found" }, 404);
   }
   const record = JSON.parse(raw);
-  const origin = new URL(request.url).origin;
   const response = json(
     {
       skin: `${origin}/textures/${record.hash}`,
@@ -458,7 +490,7 @@ async function cslSkin(request, env, name) {
     200,
     { "Cache-Control": "public, max-age=60" },
   );
-  await cache.put(request, response.clone());
+  await cache.put(key, response.clone());
   return response;
 }
 
@@ -889,6 +921,8 @@ async function accountUpdate(request, env) {
     if (mapped === oldUuid) {
       await env.SKINS.delete(`name:${oldKey}`);
     }
+    await purgeSkinCache(request, oldName);
+    await purgeSkinCache(request, name);
   }
 
   let verificationSent = false;
@@ -964,6 +998,7 @@ async function accountDelete(request, env) {
       await env.SKINS.delete(`texture:${skin.hash}`);
     }
   }
+  await purgeSkinCache(request, auth.account.name);
   return json({ ok: true });
 }
 
@@ -1461,6 +1496,7 @@ async function upload(request, env) {
   await env.DB.prepare("DELETE FROM offline_skins WHERE name_key = ?1")
     .bind(auth.account.name_key)
     .run();
+  await purgeSkinCache(request, name);
 
   return json({ ok: true, uuid, hash });
 }
@@ -1522,16 +1558,27 @@ async function uploadOffline(request, env) {
   const ip = clientIp(request);
 
   const registered = await env.DB.prepare(
-    "SELECT 1 AS found FROM accounts WHERE name_key = ?1",
+    "SELECT id FROM accounts WHERE name_key = ?1",
   )
     .bind(nameKey)
     .first();
   if (registered) {
-    throw new HttpError(
-      403,
-      "nickname_registered",
-      "Этот ник закреплён за аккаунтом Lunex. Войдите, чтобы обновить скин.",
-    );
+    // Registered accounts keep control of their skin once they published one
+    // or had one published for them. An empty account row (for example a
+    // leftover nickname from launcher registration) must not block the owner
+    // of the local offline account from publishing their skin.
+    const existingSkin = await env.DB.prepare(
+      "SELECT 1 AS found FROM skins WHERE account_id = ?1 LIMIT 1",
+    )
+      .bind(registered.id)
+      .first();
+    if (existingSkin) {
+      throw new HttpError(
+        403,
+        "nickname_registered",
+        "Этот ник закреплён за аккаунтом Lunex. Войдите, чтобы обновить скин.",
+      );
+    }
   }
 
   const allowed =
@@ -1575,6 +1622,7 @@ async function uploadOffline(request, env) {
   )
     .bind(uuid, name, nameKey, hash, model, now)
     .run();
+  await purgeSkinCache(request, name);
 
   return json({ ok: true, uuid, hash });
 }
@@ -1622,6 +1670,7 @@ async function unpublishOffline(request, env) {
   if (!other) {
     await env.SKINS.delete(`texture:${row.hash}`);
   }
+  await purgeSkinCache(request, clean);
   return json({ ok: true });
 }
 
@@ -1640,6 +1689,7 @@ async function unpublish(request, env) {
   await env.DB.prepare("DELETE FROM skins WHERE account_id = ?1")
     .bind(auth.account.id)
     .run();
+  await purgeSkinCache(request, auth.account.name);
   return json({ ok: true });
 }
 

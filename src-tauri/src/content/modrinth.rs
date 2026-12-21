@@ -369,6 +369,24 @@ impl ContentProvider for ModrinthProvider {
     }
 }
 
+pub async fn versions_by_hash_map(
+    http: &reqwest::Client,
+    user_agent: &str,
+    hashes: &[String],
+) -> Result<std::collections::HashMap<String, ProjectVersion>> {
+    let value = versions_by_hashes(http, user_agent, hashes).await?;
+    let mut result = std::collections::HashMap::new();
+    if let Some(map) = value.as_object() {
+        for (hash, version) in map {
+            let parsed = map_version(version);
+            if !parsed.id.is_empty() && !parsed.project_id.is_empty() {
+                result.insert(hash.to_lowercase(), parsed);
+            }
+        }
+    }
+    Ok(result)
+}
+
 pub async fn versions_by_hashes(
     http: &reqwest::Client,
     user_agent: &str,
