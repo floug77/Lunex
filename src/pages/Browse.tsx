@@ -304,6 +304,14 @@ export default function Browse() {
   const sentinel = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
+    if (form.q.trim() === applied.q.trim()) return;
+    const timer = window.setTimeout(() => {
+      setApplied((current) => ({ ...current, q: form.q }));
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [form.q, applied.q]);
+
+  useEffect(() => {
     try {
       localStorage.setItem(
         FILTERS_KEY,
