@@ -379,6 +379,239 @@ pub fn restore_backup(
     result
 }
 
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ModVersionEntry {
+    pub backup_file_name: String,
+    pub mod_file_name: String,
+    pub version_id: String,
+    pub version_title: String,
+    pub source: String,
+    pub project_id: String,
+    pub sha1: Option<String>,
+    pub installed_at: i64,
+    pub backup_created_at: i64,
+    pub automatic: bool,
+    pub reason: String,
+}
+
+pub fn list_mod_versions(
+    instance: &Instance,
+    paths: &Paths,
+    project_id: Option<&str>,
+    file_name: &str,
+) -> Result<Vec<ModVersionEntry>> {
+    let dir = mod_backups_dir(instance, paths);
+    if !dir.is_dir() {
+        return Ok(Vec::new());
+    }
+    let project = project_id.map(str::trim).filter(|value| !value.is_empty());
+    let mut result = Vec::new();
+    let Ok(entries) = std::fs::read_dir(&dir) else {
+        return Ok(result);
+    };
+    for entry in entries.flatten() {
+        let backup_file_name = entry.file_name().to_string_lossy().to_string();
+        if !is_backup_file_name(&backup_file_name) || !entry.path().is_file() {
+            continue;
+        }
+        let Ok(file) = std::fs::File::open(entry.path()) else {
+            continue;
+        };
+        let Ok(mut archive) = zip::ZipArchive::new(file) else {
+            continue;
+        };
+        let Ok(manifest) = read_manifest(&mut archive) else {
+            continue;
+        };
+        for item in &manifest.content {
+            let same_project = project
+                .map(|value| item.project_id == value)
+                .unwrap_or(false);
+            let same_file = record_matches_file(&item.file_name, file_name)
+                || item.file_name == file_name
+                || item.file_name.trim_end_matches(".disabled")
+                    == file_name.trim_end_matches(".disabled");
+            if !same_project && !same_file {
+                continue;
+            }
+            let Some(archived_name) = manifest
+                .mods
+                .iter()
+                .find(|name| {
+                    record_matches_file(&item.file_name, name)
+                        || *name == &item.file_name
+                        || name.trim_end_matches(".disabled")
+                            == item.file_name.trim_end_matches(".disabled")
+                })
+                .cloned()
+            else {
+                continue;
+            };
+            result.push(ModVersionEntry {
+                backup_file_name: backup_file_name.clone(),
+                mod_file_name: archived_name,
+                version_id: item.version_id.clone(),
+                version_title: item.title.clone(),
+                source: item.source.clone(),
+                project_id: item.project_id.clone(),
+                sha1: item.sha1.clone(),
+                installed_at: item.installed_at,
+                backup_created_at: manifest.created_at,
+                automatic: manifest.automatic,
+                reason: manifest.reason.clone(),
+            });
+        }
+    }
+    result.sort_by(|a, b| {
+        b.backup_created_at
+            .cmp(&a.backup_created_at)
+            .then_with(|| a.mod_file_name.cmp(&b.mod_file_name))
+    });
+    Ok(result)
+}
+
+pub fn rollback_from_backup(
+    state: &AppState,
+    instance: &Instance,
+    paths: &Paths,
+    backup_file_name: &str,
+    project_id: Option<&str>,
+    file_name: &str,
+) -> Result<String> {
+    if !is_backup_file_name(backup_file_name) {
+        return Err(AppError::not_found("Резервная копия не найдена"));
+    }
+    let backup = mod_backups_dir(instance, paths).join(backup_file_name);
+    if !backup.is_file() {
+        return Err(AppError::not_found("Резервная копия не найдена"));
+    }
+    let file = std::fs::File::open(&backup)?;
+    let mut archive = zip::ZipArchive::new(file)?;
+    let manifest = read_manifest(&mut archive)?;
+    let project = project_id.map(str::trim).filter(|value| !value.is_empty());
+
+    let chosen = manifest
+        .content
+        .iter()
+        .filter(|item| {
+            project
+                .map(|value| item.project_id == value)
+                .unwrap_or(false)
+                || record_matches_file(&item.file_name, file_name)
+                || item.file_name == file_name
+                || item.file_name.trim_end_matches(".disabled")
+                    == file_name.trim_end_matches(".disabled")
+        })
+        .find_map(|item| {
+            let archived_name = manifest
+                .mods
+                .iter()
+                .find(|name| {
+                    record_matches_file(&item.file_name, name)
+                        || *name == &item.file_name
+                        || name.trim_end_matches(".disabled")
+                            == item.file_name.trim_end_matches(".disabled")
+                })
+                .cloned()?;
+            Some((item.clone(), archived_name))
+        })
+        .ok_or_else(|| AppError::not_found("В резервной копии нет выбранного мода"))?;
+    let (record, archived_name) = chosen;
+
+    let entry_name = format!("{ARCHIVE_ROOT}/{archived_name}");
+    let mut bytes = Vec::new();
+    let mut found = false;
+    for index in 0..archive.len() {
+        let mut entry = archive.by_index(index)?;
+        let raw = entry.name().replace('\\', "/");
+        if raw == entry_name {
+            entry.read_to_end(&mut bytes)?;
+            found = true;
+            break;
+        }
+    }
+    if !found {
+        return Err(AppError::new(
+            "backup",
+            "В резервной копии отсутствует файл мода",
+        ));
+    }
+
+    create_auto_backup(state, instance, paths, "before_rollback")?;
+    let dir = mods_dir(instance, paths);
+    std::fs::create_dir_all(&dir)?;
+    let records = {
+        let connection = state.db.lock();
+        db::list_content(&connection, &instance.id)?
+    };
+    let targets: Vec<InstalledContent> = records
+        .into_iter()
+        .filter(|item| {
+            project
+                .map(|value| item.project_id == value)
+                .unwrap_or(false)
+                || record_matches_file(&item.file_name, file_name)
+                || item.file_name == file_name
+                || item.file_name.trim_end_matches(".disabled")
+                    == file_name.trim_end_matches(".disabled")
+        })
+        .collect();
+    let mut remove_names: Vec<String> = snapshot_files(&dir)
+        .into_iter()
+        .filter(|name| {
+            targets
+                .iter()
+                .any(|item| record_matches_file(&item.file_name, name) || item.file_name == *name)
+                || record_matches_file(file_name, name)
+                || *name == file_name
+                || name.trim_end_matches(".disabled") == file_name.trim_end_matches(".disabled")
+        })
+        .collect();
+    if !remove_names.iter().any(|name| name == &archived_name) {
+        remove_names.push(archived_name.clone());
+    }
+    for name in &remove_names {
+        let path = dir.join(name);
+        if path.is_file() {
+            let _ = std::fs::remove_file(path);
+        }
+    }
+
+    let dest = dir.join(&archived_name);
+    std::fs::write(&dest, &bytes)?;
+    let sha1 = crate::download::sha1_file(&dest)
+        .ok()
+        .or_else(|| record.sha1.clone());
+    {
+        let connection = state.db.lock();
+        for item in &targets {
+            db::remove_content(&connection, &instance.id, &item.file_name)?;
+        }
+        for name in &remove_names {
+            if *name != archived_name {
+                let _ = db::remove_content(&connection, &instance.id, name);
+            }
+        }
+        db::record_content(
+            &connection,
+            &InstalledContent {
+                instance_id: instance.id.clone(),
+                source: record.source,
+                project_id: record.project_id,
+                version_id: record.version_id,
+                kind: "mod".into(),
+                file_name: archived_name.clone(),
+                sha1,
+                download_url: record.download_url,
+                title: record.title,
+                installed_at: chrono::Utc::now().timestamp(),
+            },
+        )?;
+    }
+    Ok(archived_name)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

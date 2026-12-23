@@ -8,6 +8,7 @@ import type {
   DeviceCodeInfo,
   DownloadStatus,
   FileEntry,
+  GameOptions,
   GameStatus,
   GlobalUpdateReport,
   ImportCandidate,
@@ -23,6 +24,10 @@ import type {
   ModBackup,
   ModEntry,
   ModMigrationResult,
+  ModUpdateHistoryEntry,
+  ModUpdatePref,
+  ModUpdateState,
+  ModVersionEntry,
   ModpackInfo,
   ModpackInstallResult,
   ModUpdate,
@@ -44,6 +49,8 @@ import type {
   VersionDetails,
   VersionManifest,
   WorldBackup,
+  WorldDetails,
+  WorldEdit,
   WorldEntry,
 } from "@/types";
 
@@ -201,6 +208,32 @@ export const api = {
     call<void>("delete_mod_backup", { instanceId, fileName }),
   checkModUpdates: (instanceId: string) =>
     call<UpdateCheckResult>("check_mod_updates", { instanceId }),
+  getModUpdateState: (instanceId: string) =>
+    call<ModUpdateState>("get_mod_update_state", { instanceId }),
+  setModUpdatePref: (instanceId: string, pref: ModUpdatePref) =>
+    call<ModUpdateState>("set_mod_update_pref", { instanceId, pref }),
+  listModVersions: (
+    instanceId: string,
+    projectId: string | null | undefined,
+    fileName: string,
+  ) =>
+    call<ModVersionEntry[]>("list_mod_versions", {
+      instanceId,
+      projectId: projectId ?? null,
+      fileName,
+    }),
+  rollbackModVersion: (
+    instanceId: string,
+    backupFileName: string,
+    projectId: string | null | undefined,
+    fileName: string,
+  ) =>
+    call<string>("rollback_mod_version", {
+      instanceId,
+      backupFileName,
+      projectId: projectId ?? null,
+      fileName,
+    }),
   updateMod: (instanceId: string, update: ModUpdate) =>
     call<void>("update_mod", { instanceId, update }),
   updateAllMods: (instanceId: string) =>
@@ -217,6 +250,28 @@ export const api = {
     call<string[]>("add_packs", { instanceId, kind, files }),
 
   listWorlds: (instanceId: string) => call<WorldEntry[]>("list_worlds", { instanceId }),
+  getWorldDetails: (instanceId: string, folder: string) =>
+    call<WorldDetails>("get_world_details", { instanceId, folder }),
+  updateWorld: (instanceId: string, folder: string, edit: WorldEdit) =>
+    call<WorldEntry>("update_world", { instanceId, folder, edit }),
+  duplicateWorld: (instanceId: string, folder: string) =>
+    call<WorldEntry>("duplicate_world", { instanceId, folder }),
+  renameWorldFolder: (instanceId: string, folder: string, newFolder: string) =>
+    call<WorldEntry>("rename_world_folder", { instanceId, folder, newFolder }),
+  exportWorld: (instanceId: string, folder: string, destination: string) =>
+    call<string>("export_world", { instanceId, folder, destination }),
+  importWorld: (instanceId: string, sourcePath: string) =>
+    call<WorldEntry>("import_world", { instanceId, sourcePath }),
+  setWorldIcon: (instanceId: string, folder: string, sourcePath: string) =>
+    call<WorldEntry>("set_world_icon", { instanceId, folder, sourcePath }),
+  getGameOptions: (instanceId: string) =>
+    call<GameOptions>("get_game_options", { instanceId }),
+  saveGameOptions: (instanceId: string, options: GameOptions) =>
+    call<GameOptions>("save_game_options", { instanceId, options }),
+  applyGameOptionsPreset: (instanceId: string, preset: string) =>
+    call<GameOptions>("apply_game_options_preset", { instanceId, preset }),
+  resetGameOptions: (instanceId: string) =>
+    call<GameOptions>("reset_game_options", { instanceId }),
   backupWorld: (instanceId: string, folder: string) =>
     call<string>("backup_world", { instanceId, folder }),
   deleteWorld: (instanceId: string, folder: string) =>

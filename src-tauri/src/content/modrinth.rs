@@ -150,6 +150,9 @@ fn map_version(value: &serde_json::Value) -> ProjectVersion {
                     .collect()
             })
             .unwrap_or_default(),
+        version_type: value["version_type"]
+            .as_str()
+            .map(|value| value.to_lowercase()),
     }
 }
 
@@ -405,6 +408,38 @@ pub async fn versions_by_hashes(
         ));
     }
     Ok(response.json().await?)
+}
+
+pub async fn project_versions_raw(
+    http: &reqwest::Client,
+    user_agent: &str,
+    project_id: &str,
+    game_version: &str,
+    loader: Option<&str>,
+) -> Result<Vec<serde_json::Value>> {
+    let mut request = http
+        .get(format!("{API}/project/{project_id}/version"))
+        .header("User-Agent", user_agent);
+    if !game_version.is_empty() {
+        request = request.query(&[("game_versions", json!([game_version]).to_string())]);
+    }
+    if let Some(loader) = loader.filter(|l| !l.is_empty() && *l != "vanilla") {
+        request = request.query(&[("loaders", json!([loader]).to_string())]);
+    }
+    let response = request.send().await?;
+    if !response.status().is_success() {
+        return Err(AppError::new(
+            "modrinth",
+            format!("Не удалось получить версии (HTTP {})", response.status()),
+        ));
+    }
+    let mut values: Vec<serde_json::Value> = response.json().await?;
+    values.sort_by(|a, b| {
+        let left = a["date_published"].as_str().unwrap_or_default();
+        let right = b["date_published"].as_str().unwrap_or_default();
+        right.cmp(left)
+    });
+    Ok(values)
 }
 
 pub async fn latest_by_hashes(

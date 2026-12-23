@@ -1462,6 +1462,7 @@ mod tests {
             loaders: loaders.iter().map(|value| value.to_string()).collect(),
             date_published: Some(date.to_string()),
             downloads: 0,
+            version_type: None,
             files: vec![ContentFile {
                 url: Some(format!("https://example.invalid/{id}.jar")),
                 filename: format!("mod-{id}.jar"),

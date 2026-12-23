@@ -1,10 +1,11 @@
 
-use crate::content::updates::{self, ModUpdate};
+use crate::content::mod_backups::ModVersionEntry;
+use crate::content::updates::{self, ModUpdate, ModUpdatePref, ModUpdateState};
 use crate::error::{AppError, Result};
 use crate::instances::misc;
 use crate::instances::mods::{self, ModEntry, PackEntry};
 use crate::instances::servers::{self, ServerEntry};
-use crate::instances::worlds::{self, WorldEntry};
+use crate::instances::worlds::{self, WorldDetails, WorldEdit, WorldEntry};
 use crate::instances::{
     self, save_instance, Instance, InstanceSettings, LoaderInfo,
 };
@@ -15,6 +16,16 @@ use serde::Serialize;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use tauri::{AppHandle, Emitter, State};
+
+fn ensure_not_running(state: &AppState, instance_id: &str) -> Result<()> {
+    if state.game.is_running() && state.game.current_instance().as_deref() == Some(instance_id) {
+        return Err(AppError::new(
+            "game_running",
+            "Остановите игру, чтобы изменить настройки или файлы этого мира",
+        ));
+    }
+    Ok(())
+}
 
 #[tauri::command]
 pub fn list_instances(state: State<'_, AppState>) -> Result<Vec<Instance>> {
@@ -501,7 +512,72 @@ pub async fn check_mod_updates(
 ) -> Result<updates::UpdateCheckResult> {
     let paths = state.paths();
     let instance = instances::load_instance(&paths, &instance_id)?;
-    updates::check_updates(&state, &instance, &paths).await
+    let result = updates::check_updates(&state, &instance, &paths).await?;
+    let _ = updates::record_history(&state, &instance_id, result.updates.len(), 0, "check");
+    Ok(result)
+}
+
+#[tauri::command]
+pub fn get_mod_update_state(
+    state: State<'_, AppState>,
+    instance_id: String,
+) -> Result<ModUpdateState> {
+    let paths = state.paths();
+    let _ = instances::load_instance(&paths, &instance_id)?;
+    Ok(updates::get_update_state(&state, &instance_id))
+}
+
+#[tauri::command]
+pub fn set_mod_update_pref(
+    state: State<'_, AppState>,
+    instance_id: String,
+    pref: ModUpdatePref,
+) -> Result<ModUpdateState> {
+    let paths = state.paths();
+    let _ = instances::load_instance(&paths, &instance_id)?;
+    updates::set_update_pref(&state, &instance_id, pref)?;
+    Ok(updates::get_update_state(&state, &instance_id))
+}
+
+#[tauri::command]
+pub fn list_mod_versions(
+    state: State<'_, AppState>,
+    instance_id: String,
+    project_id: Option<String>,
+    file_name: String,
+) -> Result<Vec<ModVersionEntry>> {
+    let paths = state.paths();
+    let instance = instances::load_instance(&paths, &instance_id)?;
+    crate::content::mod_backups::list_mod_versions(
+        &instance,
+        &paths,
+        project_id.as_deref(),
+        &file_name,
+    )
+}
+
+#[tauri::command]
+pub fn rollback_mod_version(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    instance_id: String,
+    backup_file_name: String,
+    project_id: Option<String>,
+    file_name: String,
+) -> Result<String> {
+    ensure_not_running(&state, &instance_id)?;
+    let paths = state.paths();
+    let instance = instances::load_instance(&paths, &instance_id)?;
+    let restored = crate::content::mod_backups::rollback_from_backup(
+        &state,
+        &instance,
+        &paths,
+        &backup_file_name,
+        project_id.as_deref(),
+        &file_name,
+    )?;
+    let _ = app.emit("mods:changed", &instance_id);
+    Ok(restored)
 }
 
 #[tauri::command]
@@ -535,6 +611,13 @@ pub async fn update_all_mods(
             Err(error) => errors.push(format!("{}: {}", update.title, error.message)),
         }
     }
+    let _ = updates::record_history(
+        &state,
+        &instance_id,
+        result.updates.iter().filter(|update| !update.manual).count(),
+        updated,
+        "update_all",
+    );
     let _ = app.emit("mods:changed", &instance_id);
     if errors.is_empty() {
         Ok(vec![format!("Обновлено модов: {updated}")])
@@ -698,9 +781,156 @@ pub fn delete_world(
     instance_id: String,
     folder: String,
 ) -> Result<()> {
+    ensure_not_running(&state, &instance_id)?;
     let paths = state.paths();
     let instance = instances::load_instance(&paths, &instance_id)?;
     worlds::delete_world(&instance, &paths, &folder)
+}
+
+#[tauri::command]
+pub fn get_world_details(
+    state: State<'_, AppState>,
+    instance_id: String,
+    folder: String,
+) -> Result<WorldDetails> {
+    let paths = state.paths();
+    let instance = instances::load_instance(&paths, &instance_id)?;
+    worlds::get_world_details(&instance, &paths, &folder)
+}
+
+#[tauri::command]
+pub fn update_world(
+    state: State<'_, AppState>,
+    instance_id: String,
+    folder: String,
+    edit: WorldEdit,
+) -> Result<WorldEntry> {
+    ensure_not_running(&state, &instance_id)?;
+    let paths = state.paths();
+    let instance = instances::load_instance(&paths, &instance_id)?;
+    worlds::update_world(&instance, &paths, &folder, &edit)
+}
+
+#[tauri::command]
+pub fn duplicate_world(
+    state: State<'_, AppState>,
+    instance_id: String,
+    folder: String,
+) -> Result<WorldEntry> {
+    ensure_not_running(&state, &instance_id)?;
+    let paths = state.paths();
+    let instance = instances::load_instance(&paths, &instance_id)?;
+    worlds::duplicate_world(&instance, &paths, &folder)
+}
+
+#[tauri::command]
+pub fn rename_world_folder(
+    state: State<'_, AppState>,
+    instance_id: String,
+    folder: String,
+    new_folder: String,
+) -> Result<WorldEntry> {
+    ensure_not_running(&state, &instance_id)?;
+    let paths = state.paths();
+    let instance = instances::load_instance(&paths, &instance_id)?;
+    worlds::rename_world_folder(&instance, &paths, &folder, &new_folder)
+}
+
+#[tauri::command]
+pub fn export_world(
+    state: State<'_, AppState>,
+    instance_id: String,
+    folder: String,
+    destination: String,
+) -> Result<String> {
+    let paths = state.paths();
+    let instance = instances::load_instance(&paths, &instance_id)?;
+    worlds::export_world(&instance, &paths, &folder, &destination)
+}
+
+#[tauri::command]
+pub fn import_world(
+    state: State<'_, AppState>,
+    instance_id: String,
+    source_path: String,
+) -> Result<WorldEntry> {
+    ensure_not_running(&state, &instance_id)?;
+    let paths = state.paths();
+    let instance = instances::load_instance(&paths, &instance_id)?;
+    worlds::import_world(&instance, &paths, &source_path)
+}
+
+#[tauri::command]
+pub fn set_world_icon(
+    state: State<'_, AppState>,
+    instance_id: String,
+    folder: String,
+    source_path: String,
+) -> Result<WorldEntry> {
+    ensure_not_running(&state, &instance_id)?;
+    let paths = state.paths();
+    let instance = instances::load_instance(&paths, &instance_id)?;
+    worlds::set_world_icon(&instance, &paths, &folder, &source_path)
+}
+
+#[tauri::command]
+pub fn get_game_options(
+    state: State<'_, AppState>,
+    instance_id: String,
+) -> Result<crate::minecraft::options::GameOptions> {
+    let paths = state.paths();
+    let instance = instances::load_instance(&paths, &instance_id)?;
+    crate::minecraft::options::read_options(&instance.game_dir(&paths))
+}
+
+#[tauri::command]
+pub fn save_game_options(
+    state: State<'_, AppState>,
+    instance_id: String,
+    options: crate::minecraft::options::GameOptions,
+) -> Result<crate::minecraft::options::GameOptions> {
+    ensure_not_running(&state, &instance_id)?;
+    let paths = state.paths();
+    let instance = instances::load_instance(&paths, &instance_id)?;
+    let backup_dir = instances::backups_dir(&instance, &paths);
+    crate::minecraft::options::save_options(
+        &instance.game_dir(&paths),
+        &backup_dir,
+        &options,
+    )
+}
+
+#[tauri::command]
+pub fn apply_game_options_preset(
+    state: State<'_, AppState>,
+    instance_id: String,
+    preset: String,
+) -> Result<crate::minecraft::options::GameOptions> {
+    ensure_not_running(&state, &instance_id)?;
+    let paths = state.paths();
+    let instance = instances::load_instance(&paths, &instance_id)?;
+    let game_dir = instance.game_dir(&paths);
+    let mut options = crate::minecraft::options::read_options(&game_dir)?;
+    crate::minecraft::options::apply_preset(&mut options, &preset)?;
+    let backup_dir = instances::backups_dir(&instance, &paths);
+    crate::minecraft::options::save_options(&game_dir, &backup_dir, &options)
+}
+
+#[tauri::command]
+pub fn reset_game_options(
+    state: State<'_, AppState>,
+    instance_id: String,
+) -> Result<crate::minecraft::options::GameOptions> {
+    ensure_not_running(&state, &instance_id)?;
+    let paths = state.paths();
+    let instance = instances::load_instance(&paths, &instance_id)?;
+    let game_dir = instance.game_dir(&paths);
+    let backup_dir = instances::backups_dir(&instance, &paths);
+    crate::minecraft::options::save_options(
+        &game_dir,
+        &backup_dir,
+        &crate::minecraft::options::GameOptions::default(),
+    )
 }
 
 #[tauri::command]

@@ -214,6 +214,11 @@ fn map_file_version(value: &serde_json::Value) -> ProjectVersion {
                     .collect()
             })
             .unwrap_or_default(),
+        version_type: value["releaseType"].as_u64().map(|kind| match kind {
+            2 => "beta".to_string(),
+            3 => "alpha".to_string(),
+            _ => "release".to_string(),
+        }),
     }
 }
 
@@ -393,4 +398,22 @@ pub async fn latest_compatible_file(
         .versions(project_id, Some(game_version), loader, "mod")
         .await?;
     Ok(versions.into_iter().next())
+}
+
+pub async fn latest_compatible_file_for_channel(
+    http: &reqwest::Client,
+    api_key: &str,
+    project_id: &str,
+    game_version: &str,
+    loader: Option<&str>,
+    allowed: &[&str],
+) -> Result<Option<ProjectVersion>> {
+    let provider = CurseForgeProvider::new(http.clone(), api_key.to_string());
+    let versions = provider
+        .versions(project_id, Some(game_version), loader, "mod")
+        .await?;
+    Ok(versions.into_iter().find(|version| {
+        let kind = version.version_type.as_deref().unwrap_or("release");
+        allowed.iter().any(|item| item.eq_ignore_ascii_case(kind))
+    }))
 }

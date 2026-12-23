@@ -263,8 +263,67 @@ export interface WorldEntry {
   lastPlayed: number | null;
   lastModified: number;
   gameMode: string | null;
+  difficulty: string | null;
   hardcore: boolean;
+  cheats: boolean;
+  version: string | null;
+  seed: string | null;
   icon: string | null;
+}
+
+export interface WorldEdit {
+  name: string;
+  gameMode: string;
+  difficulty: string;
+  cheats: boolean;
+  hardcore?: boolean | null;
+}
+
+export interface WorldStatEntry {
+  id: string;
+  name: string;
+  count: number;
+}
+
+export interface WorldStats {
+  blocksMined: number;
+  mobsKilled: number;
+  deaths: number;
+  distanceMeters: number;
+  playTimeSeconds: number;
+  topMined: WorldStatEntry[];
+  topKilled: WorldStatEntry[];
+  hasStats: boolean;
+}
+
+export interface WorldAdvancement {
+  id: string;
+  title: string;
+  category: string;
+  done: boolean;
+}
+
+export interface WorldDetails {
+  world: WorldEntry;
+  stats: WorldStats;
+  advancements: WorldAdvancement[];
+  advancementTotal: number;
+  advancementCompleted: number;
+}
+
+export interface GameOptions {
+  renderDistance: number;
+  simulationDistance: number;
+  graphicsMode: "fast" | "fancy" | "fabulous" | string;
+  particles: number;
+  clouds: boolean;
+  enableVsync: boolean;
+  maxFps: number;
+  guiScale: number;
+  brightness: number;
+  fov: number;
+  mipmapLevels: number;
+  hasFile: boolean;
 }
 
 export interface WorldBackup {
@@ -350,6 +409,45 @@ export interface ModUpdate {
   sha1: string | null;
   manual: boolean;
   projectUrl: string | null;
+  versionType?: string | null;
+}
+
+export interface ModUpdatePref {
+  key?: string;
+  projectId: string;
+  fileName: string;
+  title?: string;
+  pinnedVersion?: string | null;
+  ignoredVersionId?: string | null;
+  ignoredVersion?: string | null;
+  channel?: "release" | "beta" | "alpha" | string | null;
+}
+
+export interface ModUpdateHistoryEntry {
+  id: string;
+  checkedAt: number;
+  updatesFound: number;
+  updated: number;
+  kind: string;
+}
+
+export interface ModUpdateState {
+  prefs: ModUpdatePref[];
+  history: ModUpdateHistoryEntry[];
+}
+
+export interface ModVersionEntry {
+  backupFileName: string;
+  modFileName: string;
+  versionId: string;
+  versionTitle: string;
+  source: string;
+  projectId: string;
+  sha1: string | null;
+  installedAt: number;
+  backupCreatedAt: number;
+  automatic: boolean;
+  reason: string;
 }
 
 export interface UpdateCheckResult {

@@ -51,6 +51,22 @@ export function formatDate(value?: number | string | null): string {
   });
 }
 
+export function formatDateTime(value?: number | string | null): string {
+  if (!value) return "—";
+  const date =
+    typeof value === "number"
+      ? new Date(value < 10_000_000_000 ? value * 1000 : value)
+      : new Date(value);
+  if (Number.isNaN(date.getTime())) return "—";
+  return date.toLocaleString("ru-RU", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
 export function relativeTime(value?: number | string | null): string {
   if (!value) return "—";
   const date =

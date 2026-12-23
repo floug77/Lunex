@@ -98,6 +98,8 @@ pub struct ProjectVersion {
     pub downloads: u64,
     pub files: Vec<ContentFile>,
     pub dependencies: Vec<Dependency>,
+    #[serde(default)]
+    pub version_type: Option<String>,
 }
 
 impl ProjectVersion {

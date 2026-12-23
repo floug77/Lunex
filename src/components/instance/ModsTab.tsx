@@ -5,17 +5,21 @@ import { open } from "@tauri-apps/plugin-dialog";
 import {
   AlertTriangle,
   ArrowRightLeft,
+  Clock3,
   Copy,
   Download,
   ExternalLink,
+  EyeOff,
   FileArchive,
   History,
   PackagePlus,
+  Pin,
   Plus,
   RefreshCw,
   RotateCcw,
   Scissors,
   Search,
+  Settings2,
   Trash2,
   Upload,
 } from "lucide-react";
@@ -47,9 +51,10 @@ import { EmptyState } from "@/components/common/EmptyState";
 import { Reveal } from "@/components/common/Reveal";
 import { api, isTauri } from "@/lib/api";
 import { toastError } from "@/lib/errors";
-import { formatBytes, formatDate, loaderLabel } from "@/lib/format";
+import { formatBytes, formatDate, formatDateTime, loaderLabel } from "@/lib/format";
 import { useImageSrc } from "@/lib/useImage";
 import { useAppStore } from "@/stores/app";
+import { useGameStore } from "@/stores/game";
 import type {
   Instance,
   ModBackup,
@@ -57,6 +62,8 @@ import type {
   ModMigrationIssue,
   ModMigrationResult,
   ModUpdate,
+  ModUpdatePref,
+  ModVersionEntry,
 } from "@/types";
 
 function compareVersions(a: string, b: string): number {
@@ -158,7 +165,14 @@ export function ModsTab({ instance }: { instance: Instance }) {
   const [backupBusy, setBackupBusy] = useState<string | null>(null);
   const [restoreBackupTarget, setRestoreBackupTarget] = useState<ModBackup | null>(null);
   const [deleteBackupTarget, setDeleteBackupTarget] = useState<ModBackup | null>(null);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [settingsMod, setSettingsMod] = useState<ModEntry | null>(null);
+  const [settingsChannel, setSettingsChannel] = useState<"release" | "beta" | "alpha">("release");
+  const [settingsPinned, setSettingsPinned] = useState(false);
   const instances = useAppStore((state) => state.instances);
+  const running = useGameStore(
+    (state) => state.running && state.instanceId === instance.id,
+  );
 
   const mods = useQuery({
     queryKey: ["mods", instance.id],
@@ -170,6 +184,44 @@ export function ModsTab({ instance }: { instance: Instance }) {
     queryFn: () => api.listModBackups(instance.id),
     enabled: backupsOpen,
   });
+
+  const updateState = useQuery({
+    queryKey: ["mod-update-state", instance.id],
+    queryFn: () => api.getModUpdateState(instance.id),
+  });
+  const prefs = updateState.data?.prefs ?? [];
+  const history = updateState.data?.history ?? [];
+  const lastChecked =
+    history.find((item) => item.kind === "check")?.checkedAt ??
+    history[0]?.checkedAt ??
+    null;
+
+  function findPref(mod: ModEntry): ModUpdatePref | undefined {
+    return prefs.find(
+      (item) =>
+        (!!mod.projectId && item.projectId === mod.projectId) ||
+        (!!mod.modId && item.projectId === mod.modId) ||
+        item.fileName === mod.fileName ||
+        item.key === mod.fileName,
+    );
+  }
+
+  function modProjectId(mod: ModEntry): string {
+    return findPref(mod)?.projectId || mod.projectId || mod.modId || "";
+  }
+
+  const settingsProject = settingsMod ? modProjectId(settingsMod) : "";
+  const versions = useQuery({
+    queryKey: ["mod-versions", instance.id, settingsMod?.fileName ?? "", settingsProject],
+    queryFn: () =>
+      api.listModVersions(
+        instance.id,
+        settingsProject || null,
+        settingsMod?.fileName ?? "",
+      ),
+    enabled: !!settingsMod,
+  });
+  const settingsPref = settingsMod ? findPref(settingsMod) : undefined;
 
   const loaderKey = (kind?: string) => (kind ?? "").trim().toLowerCase() || "vanilla";
   const compatibleTargets = useMemo(
@@ -325,6 +377,156 @@ export function ModsTab({ instance }: { instance: Instance }) {
       await backups.refetch();
       toast.success(t("common.deleted"));
       setDeleteBackupTarget(null);
+    } catch (error) {
+      toastError(t, error);
+    } finally {
+      setBackupBusy(null);
+    }
+  }
+
+  async function applyPref(next: ModUpdatePref) {
+    const state = await api.setModUpdatePref(instance.id, next);
+    queryClient.setQueryData(["mod-update-state", instance.id], state);
+    return state;
+  }
+
+  function buildPref(
+    existing: ModUpdatePref | undefined,
+    fallback: { projectId?: string | null; fileName: string; title?: string },
+  ): ModUpdatePref {
+    return {
+      projectId: existing?.projectId || fallback.projectId || "",
+      fileName: existing?.fileName || fallback.fileName,
+      title: existing?.title || fallback.title || "",
+      channel: existing?.channel || "release",
+      pinnedVersion: existing?.pinnedVersion ?? null,
+      ignoredVersionId: existing?.ignoredVersionId ?? null,
+      ignoredVersion: existing?.ignoredVersion ?? null,
+    };
+  }
+
+  function updatePrefFor(update: ModUpdate) {
+    return prefs.find(
+      (item) =>
+        (!!update.projectId && item.projectId === update.projectId) ||
+        item.fileName === update.fileName ||
+        item.key === update.projectId ||
+        item.key === update.fileName,
+    );
+  }
+
+  async function ignoreUpdate(update: ModUpdate) {
+    const existing = updatePrefFor(update);
+    const next: ModUpdatePref = {
+      ...buildPref(existing, {
+        projectId: update.projectId,
+        fileName: update.fileName,
+        title: update.title,
+      }),
+      ignoredVersionId: update.versionId,
+      ignoredVersion: update.newVersion,
+    };
+    try {
+      await applyPref(next);
+      setUpdates((current) =>
+        current ? current.filter((item) => item.fileName !== update.fileName) : current,
+      );
+      toast.success(t("detail.mods.ignored"));
+    } catch (error) {
+      toastError(t, error);
+    }
+  }
+
+  async function pinUpdate(update: ModUpdate) {
+    const existing = updatePrefFor(update);
+    const next: ModUpdatePref = {
+      ...buildPref(existing, {
+        projectId: update.projectId,
+        fileName: update.fileName,
+        title: update.title,
+      }),
+      pinnedVersion: update.currentVersion || existing?.pinnedVersion || "pinned",
+    };
+    try {
+      await applyPref(next);
+      setUpdates((current) =>
+        current ? current.filter((item) => item.fileName !== update.fileName) : current,
+      );
+      toast.success(t("detail.mods.pinned"));
+    } catch (error) {
+      toastError(t, error);
+    }
+  }
+
+  function openModSettings(mod: ModEntry) {
+    const pref = findPref(mod);
+    setSettingsMod(mod);
+    const channel = pref?.channel;
+    setSettingsChannel(
+      channel === "beta" || channel === "alpha" ? channel : "release",
+    );
+    setSettingsPinned(!!pref?.pinnedVersion);
+  }
+
+  async function saveModSettings() {
+    if (!settingsMod) return;
+    const existing = findPref(settingsMod);
+    const base = buildPref(existing, {
+      projectId: settingsMod.projectId || settingsMod.modId,
+      fileName: settingsMod.fileName,
+      title: settingsMod.title,
+    });
+    const pinnedVersion = settingsPinned
+      ? settingsMod.version || existing?.pinnedVersion || "pinned"
+      : null;
+    try {
+      await applyPref({ ...base, channel: settingsChannel, pinnedVersion });
+      toast.success(t("detail.mods.saved"));
+      setSettingsMod(null);
+    } catch (error) {
+      toastError(t, error);
+    }
+  }
+
+  async function clearIgnoredVersion() {
+    if (!settingsMod) return;
+    const existing = findPref(settingsMod);
+    const base = buildPref(existing, {
+      projectId: settingsMod.projectId || settingsMod.modId,
+      fileName: settingsMod.fileName,
+      title: settingsMod.title,
+    });
+    const pinnedVersion = settingsPinned
+      ? settingsMod.version || existing?.pinnedVersion || "pinned"
+      : null;
+    try {
+      await applyPref({
+        ...base,
+        channel: settingsChannel,
+        pinnedVersion,
+        ignoredVersionId: null,
+        ignoredVersion: null,
+      });
+      toast.success(t("detail.mods.saved"));
+    } catch (error) {
+      toastError(t, error);
+    }
+  }
+
+  async function rollbackVersion(entry: ModVersionEntry) {
+    if (!settingsMod) return;
+    setBackupBusy(entry.backupFileName);
+    try {
+      const restored = await api.rollbackModVersion(
+        instance.id,
+        entry.backupFileName,
+        settingsProject || null,
+        settingsMod.fileName,
+      );
+      await mods.refetch();
+      await versions.refetch();
+      await queryClient.invalidateQueries({ queryKey: ["mod-backups", instance.id] });
+      toast.success(t("detail.mods.rollbackDone", { fileName: restored }));
     } catch (error) {
       toastError(t, error);
     } finally {
@@ -521,6 +723,7 @@ export function ModsTab({ instance }: { instance: Instance }) {
       const result = await api.checkModUpdates(instance.id);
       setUpdates(result.updates);
       setWarnings(result.warnings);
+      await updateState.refetch();
       if (result.updates.length === 0) {
         toast.success(t("detail.mods.noUpdates"));
       } else {
@@ -557,6 +760,7 @@ export function ModsTab({ instance }: { instance: Instance }) {
       const messages = await api.updateAllMods(instance.id);
       setUpdates([]);
       await mods.refetch();
+      await updateState.refetch();
       toast.success(
         messages.length > 0
           ? `${t("detail.mods.updated")}: ${messages.length}`
@@ -645,6 +849,24 @@ export function ModsTab({ instance }: { instance: Instance }) {
         </div>
       </div>
 
+      <div className="flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
+        <Clock3 className="h-3.5 w-3.5" />
+        <span>
+          {lastChecked
+            ? t("detail.mods.lastChecked", { time: formatDateTime(lastChecked) })
+            : t("detail.mods.neverChecked")}
+        </span>
+        <Button
+          variant="ghost"
+          size="sm"
+          className="h-7 px-2 text-[11px]"
+          onClick={() => setHistoryOpen(true)}
+        >
+          <History className="h-3.5 w-3.5" />
+          {t("detail.mods.updateHistory")}
+        </Button>
+      </div>
+
       {duplicateMods.length > 0 ? (
         <Card className="border-amber-500/30 bg-amber-500/[0.04]">
           <CardContent className="flex items-start gap-2.5 p-3">
@@ -718,7 +940,25 @@ export function ModsTab({ instance }: { instance: Instance }) {
                     {update.manual ? ` · ${t("detail.mods.manual")}` : ""}
                   </p>
                 </div>
-                <div className="flex items-center gap-1.5">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => void pinUpdate(update)}
+                    title={t("detail.mods.pinHint")}
+                  >
+                    <Pin className="h-3.5 w-3.5" />
+                    {t("detail.mods.pinCurrent")}
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => void ignoreUpdate(update)}
+                    title={t("detail.mods.ignoreUpdate")}
+                  >
+                    <EyeOff className="h-3.5 w-3.5" />
+                    {t("detail.mods.ignoreUpdate")}
+                  </Button>
                   {update.manual ? (
                     <>
                       {update.projectUrl ? (
@@ -813,12 +1053,27 @@ export function ModsTab({ instance }: { instance: Instance }) {
                     {t("common.disabled")}
                   </Badge>
                 ) : null}
+                {findPref(mod)?.pinnedVersion ? (
+                  <Badge variant="outline" className="gap-1 text-[10px]">
+                    <Pin className="h-2.5 w-2.5" />
+                    {t("detail.mods.pinnedBadge")}
+                  </Badge>
+                ) : null}
               </div>
               <Switch
                 checked={mod.enabled}
                 onCheckedChange={(checked) => void toggle(mod, checked)}
                 title={mod.enabled ? t("detail.mods.disable") : t("detail.mods.enable")}
               />
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                className="text-muted-foreground"
+                title={t("detail.mods.smartSettings")}
+                onClick={() => openModSettings(mod)}
+              >
+                <Settings2 className="h-4 w-4" />
+              </Button>
               <Button
                 variant="ghost"
                 size="icon-sm"
@@ -1191,6 +1446,202 @@ export function ModsTab({ instance }: { instance: Instance }) {
           <DialogFooter>
             <Button variant="outline" onClick={() => setBackupsOpen(false)}>
               {t("common.close")}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={historyOpen} onOpenChange={setHistoryOpen}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle>{t("detail.mods.updateHistory")}</DialogTitle>
+            <DialogDescription>
+              {lastChecked
+                ? t("detail.mods.lastChecked", { time: formatDateTime(lastChecked) })
+                : t("detail.mods.neverChecked")}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="max-h-72 space-y-1.5 overflow-y-auto rounded-2xl bg-muted/40 p-1.5">
+            {updateState.isPending ? (
+              <p className="p-2 text-xs text-muted-foreground">{t("common.loading")}</p>
+            ) : history.length === 0 ? (
+              <p className="p-2 text-xs text-muted-foreground">
+                {t("detail.mods.updateHistoryEmpty")}
+              </p>
+            ) : (
+              history.map((entry) => (
+                <div key={entry.id} className="rounded-xl bg-card p-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-xs font-medium">
+                      {entry.kind === "update_all"
+                        ? t("detail.mods.historyUpdateAll")
+                        : t("detail.mods.historyCheck")}
+                    </p>
+                    <span className="shrink-0 text-[11px] text-muted-foreground">
+                      {formatDateTime(entry.checkedAt)}
+                    </span>
+                  </div>
+                  <p className="mt-0.5 text-[11px] text-muted-foreground">
+                    {t("detail.mods.historyFound", { found: entry.updatesFound })} ·{" "}
+                    {t("detail.mods.historyUpdated", { updated: entry.updated })}
+                  </p>
+                </div>
+              ))
+            )}
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setHistoryOpen(false)}>
+              {t("common.close")}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={!!settingsMod}
+        onOpenChange={(openState) => !openState && setSettingsMod(null)}
+      >
+        <DialogContent className="max-h-[85vh] max-w-lg overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>{t("detail.mods.smartSettings")}</DialogTitle>
+            <DialogDescription>
+              {settingsMod ? `${settingsMod.title} · ` : ""}
+              {t("detail.mods.smartSettingsDesc")}
+            </DialogDescription>
+          </DialogHeader>
+          {settingsMod ? (
+            <div className="space-y-4">
+              <div className="space-y-1.5">
+                <p className="text-xs font-medium text-muted-foreground">
+                  {t("detail.mods.channel")}
+                </p>
+                <Segmented
+                  value={settingsChannel}
+                  onChange={(value) =>
+                    setSettingsChannel(value as "release" | "beta" | "alpha")
+                  }
+                  size="sm"
+                  options={[
+                    { value: "release", label: t("detail.mods.channelRelease") },
+                    { value: "beta", label: t("detail.mods.channelBeta") },
+                    { value: "alpha", label: t("detail.mods.channelAlpha") },
+                  ]}
+                />
+                <p className="text-[11px] leading-snug text-muted-foreground">
+                  {t("detail.mods.channelHint")}
+                </p>
+              </div>
+
+              <div className="flex items-center justify-between gap-3 rounded-2xl bg-muted/40 p-3">
+                <div className="min-w-0">
+                  <p className="text-sm font-medium">
+                    {t("detail.mods.pinCurrent")}
+                    {settingsMod.version ? ` · ${settingsMod.version}` : ""}
+                  </p>
+                  <p className="text-[11px] leading-snug text-muted-foreground">
+                    {t("detail.mods.pinHint")}
+                  </p>
+                </div>
+                <Switch
+                  checked={settingsPinned}
+                  onCheckedChange={setSettingsPinned}
+                />
+              </div>
+
+              {settingsPref?.ignoredVersion || settingsPref?.ignoredVersionId ? (
+                <div className="flex items-center justify-between gap-2 rounded-2xl bg-muted/40 p-3">
+                  <span className="min-w-0 truncate text-xs">
+                    {t("detail.mods.ignoredVersion", {
+                      version:
+                        settingsPref.ignoredVersion ||
+                        settingsPref.ignoredVersionId ||
+                        "—",
+                    })}
+                  </span>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => void clearIgnoredVersion()}
+                  >
+                    {t("detail.mods.unignore")}
+                  </Button>
+                </div>
+              ) : null}
+
+              <div className="space-y-2">
+                <p className="text-sm font-medium">{t("detail.mods.rollback")}</p>
+                <p className="text-[11px] leading-snug text-muted-foreground">
+                  {t("detail.mods.rollbackDesc")}
+                </p>
+                <div className="max-h-48 space-y-1.5 overflow-y-auto rounded-2xl bg-muted/40 p-1.5">
+                  {versions.isPending ? (
+                    <p className="p-2 text-xs text-muted-foreground">
+                      {t("detail.mods.rollbackLoading")}
+                    </p>
+                  ) : (versions.data ?? []).length === 0 ? (
+                    <p className="p-2 text-xs text-muted-foreground">
+                      {t("detail.mods.rollbackEmpty")}
+                    </p>
+                  ) : (
+                    (versions.data ?? []).map((entry) => {
+                      const isCurrent =
+                        (!!settingsMod.installedVersionId &&
+                          entry.versionId === settingsMod.installedVersionId) ||
+                        (!!settingsMod.version &&
+                          entry.versionTitle === settingsMod.version);
+                      return (
+                        <div
+                          key={`${entry.backupFileName}:${entry.modFileName}`}
+                          className="flex items-center gap-2 rounded-xl bg-card p-2.5"
+                        >
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-1.5">
+                              <p className="truncate text-xs font-medium">
+                                {entry.versionTitle || entry.modFileName}
+                              </p>
+                              {isCurrent ? (
+                                <Badge variant="secondary" className="text-[10px]">
+                                  {t("detail.mods.rollbackCurrent")}
+                                </Badge>
+                              ) : null}
+                              {entry.automatic ? (
+                                <Badge variant="outline" className="text-[10px]">
+                                  {t("detail.mods.backupAutomatic")}
+                                </Badge>
+                              ) : null}
+                            </div>
+                            <p className="truncate text-[11px] text-muted-foreground">
+                              {formatDate(entry.backupCreatedAt)} ·{" "}
+                              {backupReasonLabel(entry.reason)}
+                              {entry.modFileName !== entry.versionTitle
+                                ? ` · ${entry.modFileName}`
+                                : ""}
+                            </p>
+                          </div>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            loading={backupBusy === entry.backupFileName}
+                            disabled={running || backupBusy !== null}
+                            onClick={() => void rollbackVersion(entry)}
+                          >
+                            <RotateCcw className="h-3.5 w-3.5" />
+                            {t("detail.mods.rollbackButton")}
+                          </Button>
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
+              </div>
+            </div>
+          ) : null}
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setSettingsMod(null)}>
+              {t("common.cancel")}
+            </Button>
+            <Button onClick={() => void saveModSettings()}>
+              {t("common.save")}
             </Button>
           </DialogFooter>
         </DialogContent>

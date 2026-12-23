@@ -31,6 +31,7 @@ import { OverviewTab } from "@/components/instance/OverviewTab";
 import { ModsTab } from "@/components/instance/ModsTab";
 import { PacksTab } from "@/components/instance/PacksTab";
 import { WorldsTab } from "@/components/instance/WorldsTab";
+import { OptionsTab } from "@/components/instance/OptionsTab";
 import { ServersTab } from "@/components/instance/ServersTab";
 import { ScreenshotsTab } from "@/components/instance/ScreenshotsTab";
 import { LogsTab } from "@/components/instance/LogsTab";
@@ -53,6 +54,7 @@ const TABS = [
   "shaders",
   "datapacks",
   "worlds",
+  "options",
   "servers",
   "screenshots",
   "logs",
@@ -300,6 +302,7 @@ export default function InstanceDetail() {
             <PacksTab instance={instance} kind="datapack" />
           ) : null}
           {tab === "worlds" ? <WorldsTab instance={instance} /> : null}
+          {tab === "options" ? <OptionsTab instance={instance} /> : null}
           {tab === "servers" ? <ServersTab instance={instance} /> : null}
           {tab === "screenshots" ? <ScreenshotsTab instance={instance} /> : null}
           {tab === "logs" ? <LogsTab instance={instance} /> : null}
