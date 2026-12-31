@@ -2,7 +2,7 @@ import { create } from "zustand";
 import i18n from "@/i18n";
 import { api, isTauri } from "@/lib/api";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { parseError } from "@/lib/errors";
+import { serializeError } from "@/lib/errors";
 import { beginLayoutGlide } from "@/lib/layoutMotion";
 import type {
   AccountRecord,
@@ -164,8 +164,8 @@ export function applyAppearance(settings: Settings | null) {
     }
   }
 
-  // Toggle the flag before starting a glide so turning reduced motion on
-  // cancels any active motion instead of launching a new one.
+
+
   root.classList.toggle("reduce-motion", Boolean(settings?.reduceMotion));
 
   const scale = settings?.uiScale ?? "normal";
@@ -259,7 +259,7 @@ export const useAppStore = create<AppStore>()((set, get) => ({
       set({
         ready: true,
         loading: false,
-        error: parseError(error).message,
+        error: serializeError(error),
       });
     }
   },
@@ -282,7 +282,7 @@ export const useAppStore = create<AppStore>()((set, get) => ({
         ),
       });
     } catch (error) {
-      set({ error: parseError(error).message });
+      set({ error: serializeError(error) });
     }
   },
 

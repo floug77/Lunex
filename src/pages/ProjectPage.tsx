@@ -42,7 +42,11 @@ import { EmptyState } from "@/components/common/EmptyState";
 import { SmoothHeight } from "@/components/common/SmoothHeight";
 import { Loading } from "@/components/common/Loading";
 import { api } from "@/lib/api";
-import { toastError } from "@/lib/errors";
+import {
+  localizeManualReason,
+  localizeSkipped,
+} from "@/lib/backendText";
+import { errorText, toastError } from "@/lib/errors";
 import { toggleFavorite, useFavorites } from "@/lib/favorites";
 import {
   formatCompact,
@@ -163,7 +167,7 @@ export default function ProjectPage() {
         <EmptyState
           icon={Compass}
           title={t("errors.generic")}
-          description={String(project.error ?? "")}
+          description={errorText(t, project.error)}
           action={
             <Button variant="outline" onClick={() => navigate(-1)}>
               <ArrowLeft className="h-4 w-4" />
@@ -692,7 +696,9 @@ export default function ProjectPage() {
                   {shownOutcome.outcome.skipped.map((item, index) => (
                     <div key={`${item}-${index}`} className="flex items-center gap-2 text-xs text-muted-foreground">
                       <XCircle className="h-3.5 w-3.5 shrink-0" />
-                      <span className="truncate">{item}</span>
+                      <span className="truncate">
+                        {localizeSkipped(t, item)}
+                      </span>
                     </div>
                   ))}
                 </div>
@@ -711,7 +717,7 @@ export default function ProjectPage() {
                       <div className="min-w-0 flex-1">
                         <p className="truncate text-xs font-medium">{file.title}</p>
                         <p className="truncate text-[10px] text-muted-foreground">
-                          {file.fileName} · {file.reason}
+                          {file.fileName} · {localizeManualReason(t, file.reason)}
                         </p>
                       </div>
                       {file.url ? (

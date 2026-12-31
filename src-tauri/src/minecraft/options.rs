@@ -50,11 +50,11 @@ impl Default for GameOptions {
     }
 }
 
-/// Prepares `options.txt` before the game starts.
-///
-/// The game language follows the launcher language, the narrator is off by
-/// default and the accessibility onboarding screen is skipped. Values the
-/// player already changed in-game are preserved.
+
+
+
+
+
 pub fn prepare_options(game_dir: &Path, language: &str) -> Result<()> {
     std::fs::create_dir_all(game_dir)
         .map_err(|e| AppError::io("Не удалось создать папку игры", e))?;
@@ -75,10 +75,10 @@ pub fn prepare_options(game_dir: &Path, language: &str) -> Result<()> {
             lines.push("skipMultiplayerWarning:true".into());
         }
         Some(_) => {
-            // The launcher language always wins, so the game follows it.
+
             upsert(&mut lines, "lang", lang);
-            // Seed defaults only when the player has no value yet, so an
-            // explicit in-game choice is not overwritten on every launch.
+
+
             if !has_key(&lines, "narrator") {
                 lines.push("narrator:0".into());
             }

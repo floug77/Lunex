@@ -66,6 +66,13 @@ pub async fn create_instance(
     } else {
         loader_kind
     };
+    let loader_version = crate::loaders::resolve_loader_version(
+        &state.client(),
+        &kind,
+        &game_version,
+        &loader_version,
+    )
+    .await?;
     let loader = LoaderInfo {
         kind: kind.clone(),
         version: loader_version,
@@ -308,6 +315,13 @@ pub async fn set_instance_loader(
     } else {
         loader_kind
     };
+    let loader_version = crate::loaders::resolve_loader_version(
+        &state.client(),
+        &kind,
+        &new_game_version,
+        &loader_version,
+    )
+    .await?;
     let game_dir = instance.game_dir(&paths);
     let version_id = install_loader(
         &app,
@@ -608,7 +622,7 @@ pub async fn update_all_mods(
     for update in result.updates.iter().filter(|update| !update.manual) {
         match updates::apply_update(&app, &state, &instance, &paths, update).await {
             Ok(()) => updated += 1,
-            Err(error) => errors.push(format!("{}: {}", update.title, error.message)),
+            Err(error) => errors.push(format!("{}: {}", update.title, error.log_line())),
         }
     }
     let _ = updates::record_history(
@@ -650,7 +664,7 @@ pub async fn update_all_mods_everywhere(
         let result = match updates::check_updates(&state, &instance, &paths).await {
             Ok(result) => result,
             Err(error) => {
-                errors.push(format!("{}: {}", instance.name, error.message));
+                errors.push(format!("{}: {}", instance.name, error.log_line()));
                 continue;
             }
         };
@@ -672,7 +686,7 @@ pub async fn update_all_mods_everywhere(
                 }
                 Err(error) => errors.push(format!(
                     "{} · {}: {}",
-                    instance.name, update.title, error.message
+                    instance.name, update.title, error.log_line()
                 )),
             }
         }
@@ -765,18 +779,19 @@ pub fn list_worlds(state: State<'_, AppState>, instance_id: String) -> Result<Ve
 }
 
 #[tauri::command]
-pub fn backup_world(
+pub async fn backup_world(
     state: State<'_, AppState>,
     instance_id: String,
     folder: String,
 ) -> Result<String> {
     let paths = state.paths();
     let instance = instances::load_instance(&paths, &instance_id)?;
-    worlds::backup_world(&instance, &paths, &folder)
+    tokio::task::spawn_blocking(move || worlds::backup_world(&instance, &paths, &folder))
+        .await?
 }
 
 #[tauri::command]
-pub fn delete_world(
+pub async fn delete_world(
     state: State<'_, AppState>,
     instance_id: String,
     folder: String,
@@ -784,7 +799,8 @@ pub fn delete_world(
     ensure_not_running(&state, &instance_id)?;
     let paths = state.paths();
     let instance = instances::load_instance(&paths, &instance_id)?;
-    worlds::delete_world(&instance, &paths, &folder)
+    tokio::task::spawn_blocking(move || worlds::delete_world(&instance, &paths, &folder))
+        .await?
 }
 
 #[tauri::command]
@@ -799,7 +815,7 @@ pub fn get_world_details(
 }
 
 #[tauri::command]
-pub fn update_world(
+pub async fn update_world(
     state: State<'_, AppState>,
     instance_id: String,
     folder: String,
@@ -808,11 +824,14 @@ pub fn update_world(
     ensure_not_running(&state, &instance_id)?;
     let paths = state.paths();
     let instance = instances::load_instance(&paths, &instance_id)?;
-    worlds::update_world(&instance, &paths, &folder, &edit)
+    tokio::task::spawn_blocking(move || {
+        worlds::update_world(&instance, &paths, &folder, &edit)
+    })
+    .await?
 }
 
 #[tauri::command]
-pub fn duplicate_world(
+pub async fn duplicate_world(
     state: State<'_, AppState>,
     instance_id: String,
     folder: String,
@@ -820,11 +839,12 @@ pub fn duplicate_world(
     ensure_not_running(&state, &instance_id)?;
     let paths = state.paths();
     let instance = instances::load_instance(&paths, &instance_id)?;
-    worlds::duplicate_world(&instance, &paths, &folder)
+    tokio::task::spawn_blocking(move || worlds::duplicate_world(&instance, &paths, &folder))
+        .await?
 }
 
 #[tauri::command]
-pub fn rename_world_folder(
+pub async fn rename_world_folder(
     state: State<'_, AppState>,
     instance_id: String,
     folder: String,
@@ -833,11 +853,14 @@ pub fn rename_world_folder(
     ensure_not_running(&state, &instance_id)?;
     let paths = state.paths();
     let instance = instances::load_instance(&paths, &instance_id)?;
-    worlds::rename_world_folder(&instance, &paths, &folder, &new_folder)
+    tokio::task::spawn_blocking(move || {
+        worlds::rename_world_folder(&instance, &paths, &folder, &new_folder)
+    })
+    .await?
 }
 
 #[tauri::command]
-pub fn export_world(
+pub async fn export_world(
     state: State<'_, AppState>,
     instance_id: String,
     folder: String,
@@ -845,11 +868,14 @@ pub fn export_world(
 ) -> Result<String> {
     let paths = state.paths();
     let instance = instances::load_instance(&paths, &instance_id)?;
-    worlds::export_world(&instance, &paths, &folder, &destination)
+    tokio::task::spawn_blocking(move || {
+        worlds::export_world(&instance, &paths, &folder, &destination)
+    })
+    .await?
 }
 
 #[tauri::command]
-pub fn import_world(
+pub async fn import_world(
     state: State<'_, AppState>,
     instance_id: String,
     source_path: String,
@@ -857,11 +883,14 @@ pub fn import_world(
     ensure_not_running(&state, &instance_id)?;
     let paths = state.paths();
     let instance = instances::load_instance(&paths, &instance_id)?;
-    worlds::import_world(&instance, &paths, &source_path)
+    tokio::task::spawn_blocking(move || {
+        worlds::import_world(&instance, &paths, &source_path)
+    })
+    .await?
 }
 
 #[tauri::command]
-pub fn set_world_icon(
+pub async fn set_world_icon(
     state: State<'_, AppState>,
     instance_id: String,
     folder: String,
@@ -870,7 +899,10 @@ pub fn set_world_icon(
     ensure_not_running(&state, &instance_id)?;
     let paths = state.paths();
     let instance = instances::load_instance(&paths, &instance_id)?;
-    worlds::set_world_icon(&instance, &paths, &folder, &source_path)
+    tokio::task::spawn_blocking(move || {
+        worlds::set_world_icon(&instance, &paths, &folder, &source_path)
+    })
+    .await?
 }
 
 #[tauri::command]
@@ -944,25 +976,28 @@ pub fn list_world_backups(
 }
 
 #[tauri::command]
-pub fn restore_world_backup(
+pub async fn restore_world_backup(
     state: State<'_, AppState>,
     instance_id: String,
     file_name: String,
 ) -> Result<usize> {
+    ensure_not_running(&state, &instance_id)?;
     let paths = state.paths();
     let instance = instances::load_instance(&paths, &instance_id)?;
-    worlds::restore_backup(&instance, &paths, &file_name)
+    tokio::task::spawn_blocking(move || worlds::restore_backup(&instance, &paths, &file_name))
+        .await?
 }
 
 #[tauri::command]
-pub fn delete_world_backup(
+pub async fn delete_world_backup(
     state: State<'_, AppState>,
     instance_id: String,
     file_name: String,
 ) -> Result<()> {
     let paths = state.paths();
     let instance = instances::load_instance(&paths, &instance_id)?;
-    worlds::delete_backup(&instance, &paths, &file_name)
+    tokio::task::spawn_blocking(move || worlds::delete_backup(&instance, &paths, &file_name))
+        .await?
 }
 
 #[derive(Debug, Serialize)]

@@ -33,9 +33,9 @@ export class ErrorBoundary extends React.Component<
     const text = `${error?.stack ?? error?.message ?? "Unknown error"}\n\n${info}`;
     try {
       await navigator.clipboard.writeText(text);
-      toast.success(i18n.t("errors.copied", { defaultValue: "Скопировано" }));
+      toast.success(i18n.t("errors.copied"));
     } catch {
-      toast.error(i18n.t("errors.copyFailed", { defaultValue: "Не удалось скопировать" }));
+      toast.error(i18n.t("errors.copyFailed"));
     }
   };
 
@@ -52,15 +52,10 @@ export class ErrorBoundary extends React.Component<
             </span>
             <div>
               <h1 className="text-lg font-semibold tracking-tight">
-                {i18n.t("errors.renderCrashTitle", {
-                  defaultValue: "Интерфейс не смог загрузиться",
-                })}
+                {i18n.t("errors.renderCrashTitle")}
               </h1>
               <p className="text-sm text-muted-foreground">
-                {i18n.t("errors.renderCrashHint", {
-                  defaultValue:
-                    "Перезапустите интерфейс. Если ошибка повторяется — скопируйте детали и приложите их к отчёту.",
-                })}
+                {i18n.t("errors.renderCrashHint")}
               </p>
             </div>
           </div>
@@ -70,11 +65,11 @@ export class ErrorBoundary extends React.Component<
           <div className="flex flex-wrap gap-2">
             <Button onClick={this.reload}>
               <RotateCw className="h-4 w-4" />
-              {i18n.t("errors.reload", { defaultValue: "Перезапустить" })}
+              {i18n.t("errors.reload")}
             </Button>
             <Button variant="outline" onClick={this.copy}>
               <Copy className="h-4 w-4" />
-              {i18n.t("errors.copyDetails", { defaultValue: "Скопировать детали" })}
+              {i18n.t("errors.copyDetails")}
             </Button>
           </div>
         </div>

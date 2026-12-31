@@ -1,5 +1,5 @@
--- Skins published by offline accounts without a Lunex registration.
--- Kept separate from `accounts` so a nickname can still be registered later.
+
+
 CREATE TABLE IF NOT EXISTS offline_skins (
   uuid TEXT PRIMARY KEY,
   name TEXT NOT NULL,

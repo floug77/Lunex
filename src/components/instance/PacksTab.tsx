@@ -148,7 +148,7 @@ export function PacksTab({
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-medium">{pack.title}</p>
                 <p className="truncate text-[11px] text-muted-foreground">
-                  {pack.fileName} · {pack.isDir ? "folder" : formatBytes(pack.size)}
+                  {pack.fileName} · {pack.isDir ? t("common.folder") : formatBytes(pack.size)}
                 </p>
               </div>
               {!pack.enabled ? (

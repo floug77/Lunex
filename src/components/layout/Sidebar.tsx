@@ -17,6 +17,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { AccountAvatar } from "@/components/common/AccountAvatar";
 import { MediaWidget } from "./MediaWidget";
+import { localizeJobLabel, localizeTaskTitle } from "@/lib/backendText";
 import { beginLayoutGlide } from "@/lib/layoutMotion";
 import { cn } from "@/lib/utils";
 import { useAppStore } from "@/stores/app";
@@ -227,7 +228,11 @@ function DownloadsCard({ collapsed }: { collapsed: boolean }) {
     count > 0
       ? `${count} ${t("downloads.activeShort")}`
       : t("downloads.idle");
-  const detail = firstJob?.label ?? firstTask?.title ?? t("downloads.idleDesc");
+  const detail = firstJob
+    ? localizeJobLabel(t, firstJob.label)
+    : firstTask
+      ? localizeTaskTitle(t, firstTask.title)
+      : t("downloads.idleDesc");
 
   return (
     <button

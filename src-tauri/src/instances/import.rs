@@ -281,6 +281,15 @@ pub async fn import_candidate(
             "Не удалось определить версию Minecraft для этой сборки",
         )
     })?;
+    if !loader.is_vanilla() {
+        loader.version = crate::loaders::resolve_loader_version(
+            &state.client(),
+            &loader.kind,
+            &game_version,
+            &loader.version,
+        )
+        .await?;
+    }
 
     let mut name = custom_name
         .filter(|name| !name.trim().is_empty())

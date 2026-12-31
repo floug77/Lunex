@@ -41,7 +41,9 @@ import { Textarea } from "@/components/ui/textarea";
 import { ConfirmDialog } from "@/components/common/ConfirmDialog";
 import { InstanceIcon } from "@/components/common/InstanceIcon";
 import { api, isTauri } from "@/lib/api";
+import { localizeSkipped } from "@/lib/backendText";
 import { toastError } from "@/lib/errors";
+import { loaderLabel } from "@/lib/format";
 import { clearImageCache } from "@/lib/useImage";
 import { clamp } from "@/lib/utils";
 import { useAppStore } from "@/stores/app";
@@ -188,7 +190,12 @@ export function InstanceSettingsTab({ instance, onDeleted }: Props) {
           t("detail.settings.perfModsSkipped", {
             count: outcome.skipped.length,
           }),
-          { description: outcome.skipped.slice(0, 3).join("\n") },
+          {
+            description: outcome.skipped
+              .slice(0, 3)
+              .map((item) => localizeSkipped(t, item))
+              .join("\n"),
+          },
         );
       }
       if (outcome.installed.length === 0 && outcome.skipped.length === 0) {
@@ -339,7 +346,7 @@ export function InstanceSettingsTab({ instance, onDeleted }: Props) {
           <div className="space-y-2">
             <div className="flex items-center justify-between text-sm">
               <Label>{t("detail.settings.minMemory")}</Label>
-              <span className="text-muted-foreground">{minMemory} MB</span>
+              <span className="text-muted-foreground">{minMemory} {t("common.mb")}</span>
             </div>
             <Slider
               value={[minMemory]}
@@ -352,7 +359,7 @@ export function InstanceSettingsTab({ instance, onDeleted }: Props) {
           <div className="space-y-2">
             <div className="flex items-center justify-between text-sm">
               <Label>{t("detail.settings.maxMemory")}</Label>
-              <span className="text-muted-foreground">{maxMemory} MB</span>
+              <span className="text-muted-foreground">{maxMemory} {t("common.mb")}</span>
             </div>
             <Slider
               value={[maxMemory]}
@@ -801,11 +808,7 @@ function LoaderDialog({
               <SelectContent>
                 {LOADERS.map((loader) => (
                   <SelectItem key={loader} value={loader}>
-                    {loader === "vanilla"
-                      ? "Vanilla"
-                      : loader === "neoforge"
-                        ? "NeoForge"
-                        : loader[0].toUpperCase() + loader.slice(1)}
+                    {loaderLabel(loader)}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -828,7 +831,7 @@ function LoaderDialog({
                   {(loaderVersions.data ?? []).map((item) => (
                     <SelectItem key={item.version} value={item.version}>
                       {item.version}
-                      {item.stable ? "" : " · beta"}
+                      {item.stable ? "" : ` · ${t("common.beta")}`}
                     </SelectItem>
                   ))}
                 </SelectContent>

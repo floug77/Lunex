@@ -25,7 +25,6 @@ export interface Settings {
   curseforgeApiKey: string;
   microsoftClientId: string;
   modrinthUserAgent: string;
-  autoInstallDependencies: boolean;
   autoUpdateLauncher: boolean;
   updateChannel: "stable" | "beta" | string;
   lastInstance: string | null;

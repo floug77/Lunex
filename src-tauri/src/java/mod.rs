@@ -525,9 +525,9 @@ fn emit_java_progress(app: &AppHandle, major: u32, progress: f64, message: impl 
     );
 }
 
-/// Downloads a Java archive as a stream with visible progress and resumable
-/// retries. The default HTTP timeout is too short for large archives on slow
-/// connections, so this request gets its own long timeout.
+
+
+
 async fn download_archive(
     app: &AppHandle,
     http: &reqwest::Client,
@@ -705,7 +705,7 @@ pub struct RuntimeJava {
     pub valid: bool,
 }
 
-/// Lists Java runtimes downloaded by the launcher into `<data>/runtime/java`.
+
 pub async fn list_runtime_java(paths: &Paths) -> Vec<RuntimeJava> {
     let base = paths.runtime().join("java");
     let Ok(entries) = std::fs::read_dir(&base) else {
@@ -741,8 +741,8 @@ pub async fn list_runtime_java(paths: &Paths) -> Vec<RuntimeJava> {
     result
 }
 
-/// Deletes a launcher-managed runtime. Instances that point at it fall back
-/// to auto-detection on the next launch.
+
+
 pub fn delete_runtime_java(paths: &Paths, major: u32) -> Result<()> {
     let target = paths.runtime().join("java").join(major.to_string());
     if !target.is_dir() {
@@ -755,7 +755,7 @@ pub fn delete_runtime_java(paths: &Paths, major: u32) -> Result<()> {
     Ok(())
 }
 
-/// Re-checks a managed runtime and reports whether its binary still works.
+
 pub async fn verify_runtime_java(paths: &Paths, major: u32) -> Option<JavaInfo> {
     let dir = paths.runtime().join("java").join(major.to_string());
     let binary = find_java_in_dir(&dir)?;

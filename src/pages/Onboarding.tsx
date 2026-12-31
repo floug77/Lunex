@@ -32,6 +32,7 @@ import {
 import { MicrosoftLoginDialog } from "@/components/accounts/MicrosoftLoginDialog";
 import { api } from "@/lib/api";
 import { toastError } from "@/lib/errors";
+import { loaderLabel } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { useAppStore } from "@/stores/app";
 import type { Settings } from "@/types";
@@ -365,7 +366,7 @@ export default function Onboarding() {
               </div>
 
               <div className="space-y-2">
-                <Label>{t("instances.name")}</Label>
+                <Label>{t("instances.nameLabel")}</Label>
                 <Input
                   value={instanceName}
                   onChange={(event) => setInstanceName(event.target.value)}
@@ -375,7 +376,7 @@ export default function Onboarding() {
               </div>
               <div className="grid gap-4 sm:grid-cols-2">
                 <div className="space-y-2">
-                  <Label>{t("instances.version")}</Label>
+                  <Label>{t("instances.versionLabel")}</Label>
                   <Select value={gameVersion} onValueChange={setGameVersion}>
                     <SelectTrigger>
                       <SelectValue placeholder={t("instances.versionPlaceholder")} />
@@ -390,17 +391,17 @@ export default function Onboarding() {
                   </Select>
                 </div>
                 <div className="space-y-2">
-                  <Label>{t("instances.loader")}</Label>
+                  <Label>{t("instances.loaderLabel")}</Label>
                   <Select value={loaderKind} onValueChange={setLoaderKind}>
                     <SelectTrigger>
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="vanilla">Vanilla</SelectItem>
-                      <SelectItem value="fabric">Fabric</SelectItem>
-                      <SelectItem value="quilt">Quilt</SelectItem>
-                      <SelectItem value="forge">Forge</SelectItem>
-                      <SelectItem value="neoforge">NeoForge</SelectItem>
+                      <SelectItem value="vanilla">{loaderLabel("vanilla")}</SelectItem>
+                      <SelectItem value="fabric">{loaderLabel("fabric")}</SelectItem>
+                      <SelectItem value="quilt">{loaderLabel("quilt")}</SelectItem>
+                      <SelectItem value="forge">{loaderLabel("forge")}</SelectItem>
+                      <SelectItem value="neoforge">{loaderLabel("neoforge")}</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>

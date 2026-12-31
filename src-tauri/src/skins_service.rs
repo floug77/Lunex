@@ -7,11 +7,11 @@ use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-/// Default public skin service. Can be overridden in settings (`skinServiceUrl`).
+
 pub const DEFAULT_SKIN_SERVICE: &str = "https://lunex-skins.floug77.workers.dev";
 
-/// Cloudflare answers HTTPS on these ports too. Some providers block
-/// `*.workers.dev:443`, so the launcher probes them as a fallback.
+
+
 const FALLBACK_PORTS: [u16; 5] = [2053, 2083, 2087, 2096, 8443];
 const PROBE_TIMEOUT: Duration = Duration::from_secs(3);
 const RESOLVE_TTL: Duration = Duration::from_secs(5 * 60);
@@ -29,7 +29,7 @@ const AUTHLIB_URL: &str =
     "https://github.com/yushijinhun/authlib-injector/releases/download/v1.2.8/authlib-injector-1.2.8.jar";
 const AUTHLIB_SHA256: &str = "9c7f4343e6c82034958ffb48c14a2cb0c85928be7283103ce17da00c6d5a7b10";
 
-/// Returns the configured skin service URL, falling back to the public one.
+
 pub fn service_url(settings: &Settings) -> Option<String> {
     let raw = if settings.skin_service_url.trim().is_empty() {
         DEFAULT_SKIN_SERVICE
@@ -53,9 +53,9 @@ fn fallback_url(base: &str, port: u16) -> Option<String> {
     Some(url.as_str().trim_end_matches('/').to_string())
 }
 
-/// Expands a configured base URL into candidates. A base saved with a
-/// Cloudflare fallback port (for example `:8443`) is normalized back to the
-/// default HTTPS origin, so a blocked port can fall back to the others.
+
+
+
 fn candidate_urls(base: &str) -> Vec<String> {
     if let Ok(url) = reqwest::Url::parse(base) {
         if url.scheme() == "https" {
@@ -90,20 +90,20 @@ fn candidate_urls(base: &str) -> Vec<String> {
 }
 
 async fn probe(http: &reqwest::Client, url: String) -> bool {
-    // Any HTTP answer means the host is reachable; a custom service may not
-    // implement /health, so a 404 still proves that TCP and TLS work.
-    http.get(format!("{url}/health"))
+    match http
+        .get(format!("{url}/health"))
         .timeout(PROBE_TIMEOUT)
         .send()
         .await
-        .is_ok()
+    {
+        Ok(response) => {
+            let status = response.status();
+            status.is_success() || status == reqwest::StatusCode::NOT_FOUND
+        }
+        Err(_) => false,
+    }
 }
 
-/// Picks a reachable endpoint for the skin service.
-///
-/// The configured host is tried on 443 and on Cloudflare's alternative HTTPS
-/// ports at the same time, so a blocked port does not turn into a long network
-/// timeout. The winner is cached in memory for a few minutes.
 pub async fn resolve(http: &reqwest::Client, settings: &Settings) -> Option<String> {
     let base = service_url(settings).unwrap_or_else(|| DEFAULT_SKIN_SERVICE.to_string());
     {
@@ -116,23 +116,15 @@ pub async fn resolve(http: &reqwest::Client, settings: &Settings) -> Option<Stri
     }
 
     let candidates = candidate_urls(&base);
-
-    use futures::StreamExt;
-    let mut pending = futures::stream::FuturesUnordered::new();
-    for url in candidates {
-        pending.push(async move {
-            let reachable = probe(http, url.clone()).await;
-            (url, reachable)
-        });
-    }
-
-    let mut resolved: Option<String> = None;
-    while let Some((url, reachable)) = pending.next().await {
-        if reachable {
-            resolved = Some(url);
-            break;
-        }
-    }
+    let results = futures::future::join_all(candidates.into_iter().map(|url| async move {
+        let reachable = probe(http, url.clone()).await;
+        (url, reachable)
+    }))
+    .await;
+    let resolved = results
+        .into_iter()
+        .find(|(_, reachable)| *reachable)
+        .map(|(url, _)| url);
     if let Some(url) = resolved.as_ref() {
         if url != &base {
             tracing::info!("Сервис Lunex доступен через {url}");
@@ -153,7 +145,7 @@ fn agent_path(paths: &Paths) -> PathBuf {
         .join(format!("authlib-injector-{AUTHLIB_VERSION}.jar"))
 }
 
-/// Downloads authlib-injector once and verifies its SHA-256.
+
 pub async fn ensure_agent(http: &reqwest::Client, paths: &Paths) -> Result<PathBuf> {
     let path = agent_path(paths);
     if let Ok(bytes) = tokio::fs::read(&path).await {
@@ -204,7 +196,7 @@ pub async fn ensure_agent(http: &reqwest::Client, paths: &Paths) -> Result<PathB
     Ok(path)
 }
 
-/// Quick health check so a dead skin service never blocks the game launch.
+
 pub async fn is_reachable(http: &reqwest::Client, url: &str) -> bool {
     match http
         .get(format!("{url}/health"))
@@ -212,7 +204,10 @@ pub async fn is_reachable(http: &reqwest::Client, url: &str) -> bool {
         .send()
         .await
     {
-        Ok(response) => response.status().is_success(),
+        Ok(response) => {
+            let status = response.status();
+            status.is_success() || status == reqwest::StatusCode::NOT_FOUND
+        }
         Err(_) => false,
     }
 }
@@ -225,7 +220,7 @@ fn marker_path(paths: &Paths, username: &str) -> PathBuf {
         .join(format!("{}.sha256", username.to_ascii_lowercase()))
 }
 
-/// Publishes the skin to the Lunex service and records the published hash.
+
 pub async fn publish_offline(
     http: &reqwest::Client,
     paths: &Paths,
@@ -247,7 +242,7 @@ pub async fn publish_offline(
     finish_publish(response, paths, username, bytes).await
 }
 
-/// Publishes an offline nickname without a Lunex registration.
+
 pub async fn publish_offline_anonymous(
     http: &reqwest::Client,
     paths: &Paths,
@@ -302,7 +297,7 @@ async fn finish_publish(
     Ok(())
 }
 
-/// Publishes with the account session when present, otherwise anonymously.
+
 pub async fn publish_offline_auto(
     http: &reqwest::Client,
     paths: &Paths,
@@ -320,8 +315,8 @@ pub async fn publish_offline_auto(
     }
 }
 
-/// Removes the published nickname from the service and forgets the local
-/// "already published" marker. Safe to call when nothing was published.
+
+
 pub async fn unpublish_offline(
     http: &reqwest::Client,
     paths: &Paths,
@@ -339,7 +334,7 @@ pub async fn unpublish_offline(
     finish_unpublish(response, paths, username).await
 }
 
-/// Removes an anonymously published offline skin.
+
 pub async fn unpublish_offline_anonymous(
     http: &reqwest::Client,
     paths: &Paths,
@@ -375,7 +370,7 @@ async fn finish_unpublish(
     Ok(())
 }
 
-/// Removes with the account session when present, otherwise anonymously.
+
 pub async fn unpublish_offline_auto(
     http: &reqwest::Client,
     paths: &Paths,
@@ -389,7 +384,7 @@ pub async fn unpublish_offline_auto(
     }
 }
 
-/// Publishes the local skin at most once per content hash.
+
 pub async fn ensure_published(
     http: &reqwest::Client,
     paths: &Paths,
@@ -414,12 +409,12 @@ pub async fn ensure_published(
     Ok(true)
 }
 
-/// Forgets the last published hash, so the next launch republishes the skin.
+
 pub fn forget_published(paths: &Paths, username: &str) {
     let _ = std::fs::remove_file(marker_path(paths, username));
 }
 
-/// True when the local skin content matches the last successfully published hash.
+
 pub fn is_published(paths: &Paths, username: &str, bytes: &[u8]) -> bool {
     std::fs::read_to_string(marker_path(paths, username))
         .ok()

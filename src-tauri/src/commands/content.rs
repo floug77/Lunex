@@ -36,10 +36,10 @@ pub async fn search_content(
                     combined.hits.append(&mut second.hits);
                 }
                 Err(error) => {
-                    warning = Some(format!("CurseForge: {}", error.message));
+                    warning = Some(format!("CurseForge: {}", error.log_line()));
                 }
             },
-            Err(error) => warning = Some(error.message),
+            Err(error) => warning = Some(error.log_line()),
         }
         combined.source = "all".into();
         if warning.is_some() {

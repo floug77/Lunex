@@ -71,6 +71,22 @@ pub fn compare_versions(a: &str, b: &str) -> std::cmp::Ordering {
     std::cmp::Ordering::Equal
 }
 
+pub fn installer_url(game_version: &str, loader_version: &str) -> Result<String> {
+    let loader = crate::loaders::normalize_loader_version("forge", game_version, loader_version);
+    if game_version.trim().is_empty()
+        || loader.is_empty()
+        || loader.contains(['/', '\\', ' ', '?', '#'])
+    {
+        return Err(AppError::new(
+            "forge_version",
+            "Некорректная версия Forge для установки",
+        ));
+    }
+    Ok(format!(
+        "{MAVEN}/net/minecraftforge/forge/{game_version}-{loader}/forge-{game_version}-{loader}-installer.jar"
+    ))
+}
+
 #[allow(clippy::too_many_arguments)]
 pub async fn install(
     app: &AppHandle,
@@ -81,20 +97,25 @@ pub async fn install(
     loader_version: &str,
     game_dir: &std::path::Path,
 ) -> Result<String> {
-    let url = format!(
-        "{MAVEN}/net/minecraftforge/forge/{game_version}-{loader_version}/forge-{game_version}-{loader_version}-installer.jar"
-    );
+    let client = state.client();
+    let loader_version = crate::loaders::resolve_loader_version(
+        &client,
+        "forge",
+        game_version,
+        loader_version,
+    )
+    .await?;
+    let url = installer_url(game_version, &loader_version)?;
     let installer = paths
         .temp()
         .join(format!("forge-{game_version}-{loader_version}-installer.jar"));
-    let client = state.client();
     let cancel = tokio_util::sync::CancellationToken::new();
     crate::download::download_simple(&client, &url, &installer, None, &cancel)
         .await
         .map_err(|e| {
             AppError::new(
                 "forge_download",
-                format!("Не удалось скачать установщик Forge: {}", e.message),
+                format!("Не удалось скачать установщик Forge: {}", e.log_line()),
             )
         })?;
 
@@ -119,7 +140,7 @@ pub async fn install(
     .await?;
     let _ = std::fs::remove_file(&installer);
 
-    let version_id = find_installed_version(paths, game_version, loader_version, "forge")
+    let version_id = find_installed_version(paths, game_version, &loader_version, "forge")
         .ok_or_else(|| {
             AppError::new(
                 "forge_install",
@@ -341,4 +362,30 @@ pub fn find_installed_version(
         }
     }
     None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn builds_installer_url_for_valid_version() {
+        let url = installer_url("1.16.5", "36.2.42").unwrap();
+        assert_eq!(
+            url,
+            "https://maven.minecraftforge.net/net/minecraftforge/forge/1.16.5-36.2.42/forge-1.16.5-36.2.42-installer.jar"
+        );
+    }
+
+    #[test]
+    fn strips_game_prefix_from_installer_version() {
+        let url = installer_url("1.16.5", "1.16.5-36.2.42").unwrap();
+        assert!(url.contains("/1.16.5-36.2.42/forge-1.16.5-36.2.42-installer.jar"));
+    }
+
+    #[test]
+    fn rejects_empty_loader_version_in_url() {
+        assert!(installer_url("1.16.5", "").is_err());
+        assert!(installer_url("1.16.5", "   ").is_err());
+    }
 }

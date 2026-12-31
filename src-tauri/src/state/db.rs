@@ -117,8 +117,8 @@ pub fn set_meta(conn: &Connection, key: &str, value: &str) -> Result<()> {
     Ok(())
 }
 
-/// Removes anonymous offline accounts from older Lunex versions. The operation
-/// runs once; later Lunex accounts are also stored as `offline` and must survive.
+
+
 pub fn purge_legacy_offline(conn: &Connection) -> Result<Vec<AccountRecord>> {
     if get_meta(conn, "legacy_offline_purged")?.as_deref() == Some("1") {
         return Ok(Vec::new());

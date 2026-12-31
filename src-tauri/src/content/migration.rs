@@ -300,7 +300,7 @@ fn failure_from_error(error: &AppError) -> ResolveFailure {
         "curseforge_key_missing" | "curseforge_key" => "curseforge_key_missing",
         _ => "lookup_failed",
     };
-    ResolveFailure::new(reason, Some(error.message.clone()))
+    ResolveFailure::new(reason, Some(error.log_line()))
 }
 
 fn manual_failure(detail: String, project_url: Option<String>) -> ResolveFailure {
@@ -677,7 +677,7 @@ fn finish_moved_source(
         Ok(()) => result.moved.push(file_name.to_string()),
         Err(error) => result.warnings.push(format!(
             "Не удалось удалить исходный мод {file_name}: {}",
-            error.message
+            error.log_line()
         )),
     }
 }
@@ -741,7 +741,7 @@ async fn install_migration_dependencies(
             }
             Err(error) => result.warnings.push(format!(
                 "Не удалось проверить зависимости целевой сборки через Modrinth: {}",
-                error.message
+                error.log_line()
             )),
         }
     }
@@ -891,7 +891,7 @@ async fn install_migration_dependencies(
                                 source_file: request.parent.clone(),
                                 title: replacement.version_name,
                                 reason: "install_failed".into(),
-                                detail: Some(error.message),
+                                detail: Some(error.log_line()),
                                 project_url: None,
                             });
                         }
@@ -945,13 +945,13 @@ async fn install_migration_dependencies(
     Ok(())
 }
 
-/// Migrates mods between instances with the same loader. Mods whose installed
-/// version is compatible with the target game version are copied as-is; for
-/// incompatible mods a compatible version is resolved through Modrinth or
-/// CurseForge and downloaded into the target instance instead. When
-/// `delete_source` is set, source files are removed only after the target copy
-/// or replacement was placed successfully. When `install_dependencies` is set,
-/// missing required dependencies are resolved and installed into the target.
+
+
+
+
+
+
+
 #[allow(clippy::too_many_arguments)]
 pub async fn migrate_mods(
     app: &AppHandle,
@@ -1028,7 +1028,7 @@ pub async fn migrate_mods(
             Ok(map) => hash_versions = map,
             Err(error) => result.warnings.push(format!(
                 "Не удалось проверить совместимость через Modrinth: {}",
-                error.message
+                error.log_line()
             )),
         }
     }
@@ -1197,7 +1197,7 @@ pub async fn migrate_mods(
                 Err(error) => {
                     result
                         .failed
-                        .push(format!("{file_name}: {}", error.message));
+                        .push(format!("{file_name}: {}", error.log_line()));
                     false
                 }
             };
@@ -1337,7 +1337,7 @@ pub async fn migrate_mods(
             let _ = std::fs::remove_file(&temp_path);
             result
                 .failed
-                .push(format!("{file_name}: {}", error.message));
+                .push(format!("{file_name}: {}", error.log_line()));
             continue;
         }
         let actual_sha1 = sha1_file(&temp_path)
@@ -1397,7 +1397,7 @@ pub async fn migrate_mods(
             Ok(PlaceOutcome::Conflict) => result.conflicts.push(file_name.clone()),
             Err(error) => result
                 .failed
-                .push(format!("{file_name}: {}", error.message)),
+                .push(format!("{file_name}: {}", error.log_line())),
         }
     }
 

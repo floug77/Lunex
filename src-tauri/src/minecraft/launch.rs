@@ -58,8 +58,8 @@ pub struct LaunchRequest {
 const SAFE_MODE_DIRS: [&str; 3] = ["mods", "resourcepacks", "shaderpacks"];
 const SAFE_MODE_SUFFIX: &str = ".lunex-off";
 
-/// Restores folders left disabled by a previous safe-mode launch that ended
-/// before the launcher could put them back.
+
+
 pub fn recover_safe_mode(game_dir: &Path) {
     for name in SAFE_MODE_DIRS {
         let original = game_dir.join(name);
@@ -107,7 +107,7 @@ fn restore_pair(original: &Path, disabled: &Path) {
         }
         return;
     }
-    // Both folders exist: move back only files that are missing.
+
     if let Ok(entries) = std::fs::read_dir(disabled) {
         for entry in entries.flatten() {
             let target = original.join(entry.file_name());

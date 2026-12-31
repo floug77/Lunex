@@ -97,15 +97,24 @@ pub fn recommended_mods(loader: &str) -> &'static [&'static str] {
     match loader {
         "fabric" | "quilt" => &[
             "sodium",
+            "sodium-extra",
             "lithium",
             "ferrite-core",
+            "modernfix",
             "krypton",
             "immediatelyfast",
             "entityculling",
             "dynamic-fps",
         ],
         "forge" => &["embeddium", "ferritecore", "modernfix", "entityculling"],
-        "neoforge" => &["sodium", "lithium", "ferrite-core", "modernfix", "immediatelyfast"],
+        "neoforge" => &[
+            "sodium",
+            "sodium-extra",
+            "lithium",
+            "ferrite-core",
+            "modernfix",
+            "immediatelyfast",
+        ],
         _ => &[],
     }
 }
@@ -135,5 +144,17 @@ mod tests {
         let args = preset_args("balanced", 4096);
         assert!(args.iter().any(|arg| arg == "-Dfile.encoding=UTF-8"));
         assert!(args.iter().any(|arg| arg.starts_with("-XX:G1HeapRegionSize=")));
+    }
+
+    #[test]
+    fn recommended_mods_include_modernfix_and_sodium_extra() {
+        for loader in ["fabric", "quilt"] {
+            let mods = recommended_mods(loader);
+            assert!(mods.contains(&"modernfix"));
+            assert!(mods.contains(&"sodium-extra"));
+        }
+        assert!(recommended_mods("neoforge").contains(&"sodium-extra"));
+        assert!(recommended_mods("neoforge").contains(&"modernfix"));
+        assert!(recommended_mods("forge").contains(&"modernfix"));
     }
 }

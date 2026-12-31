@@ -512,10 +512,10 @@ fn matches_content(path: &Path, content_path: &Path, content_sha1: Option<&str>)
     same_file_content(content_path, path)
 }
 
-/// Places `content_path` (either a source mod jar or a temporary download) at
-/// `target_dir/file_name`, preserving the existing `.jar` / `.jar.disabled`
-/// conflict rules. When the opposite enabled state already exists in the
-/// target with the same content, it is renamed to the desired state.
+
+
+
+
 pub(crate) fn place_mod_file(
     content_path: &Path,
     content_sha1: Option<&str>,

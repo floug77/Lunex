@@ -37,6 +37,7 @@ import { InstanceCard } from "@/components/InstanceCard";
 import { CreateInstanceDialog } from "@/components/instance/CreateInstanceDialog";
 import { ImportDialog } from "@/components/instance/ImportDialog";
 import { api, isTauri } from "@/lib/api";
+import { localizeLabeledMessage } from "@/lib/backendText";
 import { toastError } from "@/lib/errors";
 import { formatBytes } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -237,7 +238,7 @@ export default function Instances() {
     try {
       const report = await api.updateAllModsEverywhere();
       if (report.updated === 0 && report.errors.length > 0) {
-        toast.error(report.errors[0]);
+        toast.error(localizeLabeledMessage(t, report.errors[0]));
       } else {
         toast.success(
           t("instances.updateAllDone", {

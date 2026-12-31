@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
@@ -33,6 +34,10 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { api, isTauri } from "@/lib/api";
+import {
+  localizeSkinApplyMessage,
+  localizeSkinLookupMessage,
+} from "@/lib/backendText";
 import { errorText, toastError } from "@/lib/errors";
 import { clearImageCache } from "@/lib/useImage";
 import { offlineSkinPath } from "@/components/common/AccountAvatar";
@@ -96,7 +101,7 @@ async function toDataUrl(source: string): Promise<string> {
 
 function toastApplied(
   applied: { instanceName: string; ok: boolean; cslInstalled: boolean; message: string | null }[],
-  t: (key: string, options?: Record<string, unknown>) => string,
+  t: TFunction,
 ) {
   const okCount = applied.filter((item) => item.ok).length;
   if (applied.length > 0) {
@@ -104,7 +109,9 @@ function toastApplied(
   }
   for (const item of applied) {
     if (!item.ok && item.message) {
-      toast.error(`${item.instanceName}: ${item.message}`);
+      toast.error(
+        `${item.instanceName}: ${localizeSkinApplyMessage(t, item.message)}`,
+      );
     } else if (item.cslInstalled) {
       toast.message(`${item.instanceName}: ${t("accounts.cslAutoInstall")}`);
     }
@@ -187,9 +194,9 @@ export function SkinEditor({ account, open, onOpenChange }: Props) {
         setPreviewModel(result.model === "slim" ? "slim" : "classic");
       }
       if (!result.found && result.message) {
-        toast.warning(result.message);
+        toast.warning(localizeSkinLookupMessage(t, result.message));
       } else if (result.message) {
-        toast.message(result.message);
+        toast.message(localizeSkinLookupMessage(t, result.message));
       }
     } catch (error) {
       toastError(t, error);
@@ -449,7 +456,9 @@ export function SkinEditor({ account, open, onOpenChange }: Props) {
                     </p>
                   ) : (
                     <p className="text-[11px] text-muted-foreground">
-                      {lookup.message ?? t("accounts.skinNotFound")}
+                      {lookup.message
+                        ? localizeSkinLookupMessage(t, lookup.message)
+                        : t("accounts.skinNotFound")}
                     </p>
                   )
                 ) : (

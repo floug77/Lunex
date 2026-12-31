@@ -29,6 +29,7 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { EmptyState } from "@/components/common/EmptyState";
 import { api } from "@/lib/api";
+import { localizeServerError } from "@/lib/backendText";
 import { toastError } from "@/lib/errors";
 import { cn } from "@/lib/utils";
 import { useRetainedValue } from "@/lib/useRetainedValue";
@@ -281,7 +282,9 @@ export function ServersTab({ instance }: { instance: Instance }) {
                     </p>
                   ) : status && !status.online ? (
                     <p className="truncate text-[11px] text-muted-foreground">
-                      {status.error ?? t("detail.servers.pingFailed")}
+                      {status.error
+                        ? localizeServerError(t, status.error)
+                        : t("detail.servers.pingFailed")}
                     </p>
                   ) : null}
                 </div>

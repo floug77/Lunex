@@ -4,9 +4,12 @@ use crate::instances::{backups_dir, saves_dir, Instance};
 use crate::minecraft::nbt::{self, NbtValue};
 use crate::state::paths::Paths;
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
-use std::io::Write;
+use std::collections::{BTreeMap, BTreeSet};
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
+
+const MAX_ARCHIVE_ENTRIES: usize = 200_000;
+const MAX_ARCHIVE_BYTES: u64 = 64 * 1024 * 1024 * 1024;
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -193,8 +196,116 @@ pub fn dir_size(path: &Path) -> u64 {
     total
 }
 
+fn is_ignored_entry(name: &str) -> bool {
+    name.eq_ignore_ascii_case("session.lock")
+}
+
+fn normalized_zip_entry(path: &Path) -> Option<String> {
+    let raw = path.to_string_lossy().replace('\\', "/");
+    let mut parts = Vec::new();
+    for part in raw.split('/') {
+        if part.is_empty() || part == "." {
+            continue;
+        }
+        if part == ".." {
+            return None;
+        }
+        parts.push(part);
+    }
+    if parts.is_empty() {
+        None
+    } else {
+        Some(parts.join("/"))
+    }
+}
+
+fn write_zip_atomic<F>(target: &Path, populate: F) -> Result<()>
+where
+    F: FnOnce(&mut zip::ZipWriter<std::fs::File>, zip::write::SimpleFileOptions) -> Result<()>,
+{
+    let parent = target
+        .parent()
+        .ok_or_else(|| AppError::new("backup", "Некорректный путь резервной копии"))?;
+    std::fs::create_dir_all(parent)?;
+    let base = target
+        .file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or("archive.zip");
+    let temp = parent.join(format!(".{base}.{}.part", uuid::Uuid::new_v4()));
+    let result = (|| -> Result<()> {
+        let file = std::fs::File::create(&temp)?;
+        let mut zip = zip::ZipWriter::new(file);
+        let options = zip::write::SimpleFileOptions::default()
+            .compression_method(zip::CompressionMethod::Deflated);
+        populate(&mut zip, options)?;
+        let file = zip.finish()?;
+        let _ = file.sync_all();
+        Ok(())
+    })();
+    if let Err(error) = result {
+        let _ = std::fs::remove_file(&temp);
+        return Err(error);
+    }
+    if let Err(error) = replace_file(&temp, target) {
+        let _ = std::fs::remove_file(&temp);
+        return Err(AppError::io("Не удалось сохранить архив", error));
+    }
+    Ok(())
+}
+
+fn replace_file(temp: &Path, target: &Path) -> std::io::Result<()> {
+    if !target.exists() {
+        return std::fs::rename(temp, target);
+    }
+    let old = target.with_file_name(format!(
+        ".{}.{}.old",
+        target
+            .file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or("archive"),
+        uuid::Uuid::new_v4()
+    ));
+    std::fs::rename(target, &old)?;
+    match std::fs::rename(temp, target) {
+        Ok(()) => {
+            let _ = std::fs::remove_file(&old);
+            Ok(())
+        }
+        Err(error) => {
+            let _ = std::fs::rename(&old, target);
+            Err(error)
+        }
+    }
+}
+
+fn copy_zip_entry<R: Read>(reader: &mut R, target: &Path, remaining: &mut u64) -> Result<u64> {
+    if let Some(parent) = target.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    let mut file = std::fs::File::create(target)?;
+    let mut buffer = [0u8; 128 * 1024];
+    let mut written = 0u64;
+    loop {
+        let read = reader.read(&mut buffer)?;
+        if read == 0 {
+            break;
+        }
+        if read as u64 > *remaining {
+            return Err(AppError::new(
+                "world_import",
+                "Архив мира слишком большой",
+            ));
+        }
+        *remaining -= read as u64;
+        file.write_all(&buffer[..read])?;
+        written += read as u64;
+    }
+    Ok(written)
+}
+
 pub fn backup_world(instance: &Instance, paths: &Paths, folder: &str) -> Result<String> {
-    let source = saves_dir(instance, paths).join(folder);
+    let saves = saves_dir(instance, paths);
+    let source = paths.safe_join(&saves, folder)?;
     if !source.is_dir() {
         return Err(AppError::not_found("Мир не найден"));
     }
@@ -207,12 +318,9 @@ pub fn backup_world(instance: &Instance, paths: &Paths, folder: &str) -> Result<
     let timestamp = chrono::Local::now().format("%Y%m%d-%H%M%S");
     let file_name = format!("{safe_name}-{timestamp}.zip");
     let target = backups.join(&file_name);
-    let file = std::fs::File::create(&target)?;
-    let mut zip = zip::ZipWriter::new(file);
-    let options = zip::write::SimpleFileOptions::default()
-        .compression_method(zip::CompressionMethod::Deflated);
-    add_dir_to_zip(&mut zip, &source, folder, options)?;
-    zip.finish()?;
+    write_zip_atomic(&target, |zip, options| {
+        add_dir_to_zip(zip, &source, folder, options)
+    })?;
     Ok(target.to_string_lossy().to_string())
 }
 
@@ -226,18 +334,30 @@ fn add_dir_to_zip(
     prefix: &str,
     options: zip::write::SimpleFileOptions,
 ) -> Result<()> {
-    for entry in std::fs::read_dir(source)? {
-        let entry = entry?;
+    let mut entries: Vec<_> = std::fs::read_dir(source)?.flatten().collect();
+    entries.sort_by_key(|entry| entry.file_name());
+    for entry in entries {
         let path = entry.path();
         let name = entry.file_name().to_string_lossy().to_string();
+        if is_ignored_entry(&name) {
+            continue;
+        }
         let zip_name = format!("{prefix}/{name}");
-        if path.is_dir() {
+        let Ok(file_type) = entry.file_type() else {
+            continue;
+        };
+        if file_type.is_dir() {
             zip.add_directory(format!("{zip_name}/"), options)?;
             add_dir_to_zip(zip, &path, &zip_name, options)?;
-        } else {
+        } else if file_type.is_file() {
+            let Ok(mut file) = std::fs::File::open(&path) else {
+                tracing::warn!("Пропущен недоступный файл мира: {}", path.display());
+                continue;
+            };
             zip.start_file(zip_name, options)?;
-            let mut file = std::fs::File::open(&path)?;
-            std::io::copy(&mut file, zip)?;
+            std::io::copy(&mut file, zip).map_err(|error| {
+                AppError::io(format!("Не удалось добавить файл {name}"), error)
+            })?;
         }
     }
     Ok(())
@@ -248,9 +368,10 @@ pub fn backup_all_worlds(instance: &Instance, paths: &Paths) -> Result<Option<St
     if !saves.is_dir() {
         return Ok(None);
     }
-    let has_worlds = std::fs::read_dir(&saves)?
-        .flatten()
-        .any(|entry| entry.path().is_dir());
+    let has_worlds = std::fs::read_dir(&saves)?.flatten().any(|entry| {
+        entry.path().is_dir()
+            && !entry.file_name().to_string_lossy().starts_with('.')
+    });
     if !has_worlds {
         return Ok(None);
     }
@@ -258,12 +379,9 @@ pub fn backup_all_worlds(instance: &Instance, paths: &Paths) -> Result<Option<St
     std::fs::create_dir_all(&backups)?;
     let timestamp = chrono::Local::now().format("%Y%m%d-%H%M%S");
     let target = backups.join(format!("auto-saves-{timestamp}.zip"));
-    let file = std::fs::File::create(&target)?;
-    let mut zip = zip::ZipWriter::new(file);
-    let options = zip::write::SimpleFileOptions::default()
-        .compression_method(zip::CompressionMethod::Deflated);
-    add_dir_to_zip(&mut zip, &saves, "saves", options)?;
-    zip.finish()?;
+    write_zip_atomic(&target, |zip, options| {
+        add_dir_to_zip(zip, &saves, "saves", options)
+    })?;
     Ok(Some(target.to_string_lossy().to_string()))
 }
 
@@ -500,15 +618,9 @@ pub fn export_world(
         return Err(AppError::not_found("Мир не найден"));
     }
     let target = PathBuf::from(destination);
-    if let Some(parent) = target.parent() {
-        std::fs::create_dir_all(parent)?;
-    }
-    let file = std::fs::File::create(&target)?;
-    let mut zip = zip::ZipWriter::new(file);
-    let options = zip::write::SimpleFileOptions::default()
-        .compression_method(zip::CompressionMethod::Deflated);
-    add_dir_to_zip(&mut zip, &source, folder, options)?;
-    zip.finish()?;
+    write_zip_atomic(&target, |zip, options| {
+        add_dir_to_zip(zip, &source, folder, options)
+    })?;
     Ok(target.to_string_lossy().to_string())
 }
 
@@ -526,6 +638,9 @@ pub fn import_world(
     let file = std::fs::File::open(source)?;
     let mut archive = zip::ZipArchive::new(file)
         .map_err(|e| AppError::new("world_import", format!("Не удалось открыть ZIP: {e}")))?;
+    if archive.len() > MAX_ARCHIVE_ENTRIES {
+        return Err(AppError::new("world_import", "Архив мира слишком большой"));
+    }
 
     let mut entries: Vec<(String, bool)> = Vec::new();
     for index in 0..archive.len() {
@@ -533,18 +648,16 @@ pub fn import_world(
         let Some(name) = entry.enclosed_name() else {
             continue;
         };
-        let normalized = name.to_string_lossy().replace('\\', "/");
-        let normalized = normalized.trim_matches('/').to_string();
-        if normalized.is_empty() {
+        let Some(normalized) = normalized_zip_entry(&name) else {
             continue;
-        }
+        };
         entries.push((normalized, entry.is_dir()));
     }
     if entries.is_empty() {
         return Err(AppError::new("world_import", "Архив мира пуст"));
     }
 
-    let mut roots = std::collections::BTreeSet::new();
+    let mut roots = BTreeSet::new();
     let mut has_level = false;
     for (name, _) in &entries {
         if let Some((first, _)) = name.split_once('/') {
@@ -594,40 +707,56 @@ pub fn import_world(
         return Err(AppError::new("world_import", "Не удалось подобрать имя папки мира"));
     }
 
-    let mut extracted = 0usize;
-    for index in 0..archive.len() {
-        let mut entry = archive.by_index(index)?;
-        let Some(name) = entry.enclosed_name() else {
-            continue;
-        };
-        let normalized = name.to_string_lossy().replace('\\', "/");
-        let normalized = normalized.trim_matches('/').to_string();
-        if normalized.is_empty() {
-            continue;
-        }
-        let relative_inside = if let Some(root) = &world_root {
-            match normalized.strip_prefix(&format!("{root}/")) {
-                Some(rest) if !rest.is_empty() => rest.to_string(),
-                _ => continue,
+    let staging = saves.join(format!(".lunex-import-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(&staging)?;
+    let extraction = (|| -> Result<usize> {
+        let mut remaining = MAX_ARCHIVE_BYTES;
+        let mut extracted = 0usize;
+        for index in 0..archive.len() {
+            let mut entry = archive.by_index(index)?;
+            let Some(name) = entry.enclosed_name() else {
+                continue;
+            };
+            let Some(normalized) = normalized_zip_entry(&name) else {
+                continue;
+            };
+            let relative_inside = if let Some(root) = &world_root {
+                match normalized.strip_prefix(&format!("{root}/")) {
+                    Some(rest) if !rest.is_empty() => rest.to_string(),
+                    _ => continue,
+                }
+            } else {
+                normalized
+            };
+            if relative_inside
+                .rsplit('/')
+                .next()
+                .map(is_ignored_entry)
+                .unwrap_or(false)
+            {
+                continue;
             }
-        } else {
-            normalized
-        };
-        let relative = format!("{target_folder}/{relative_inside}");
-        let target = paths.safe_join(&saves, &relative)?;
-        if entry.is_dir() {
-            std::fs::create_dir_all(&target)?;
-            continue;
+            let target = paths.safe_join(&staging, &relative_inside)?;
+            if entry.is_dir() {
+                std::fs::create_dir_all(&target)?;
+                continue;
+            }
+            copy_zip_entry(&mut entry, &target, &mut remaining)?;
+            extracted += 1;
         }
-        if let Some(parent) = target.parent() {
-            std::fs::create_dir_all(parent)?;
+        if extracted == 0 {
+            return Err(AppError::new("world_import", "В архиве нет файлов мира"));
         }
-        let mut output = std::fs::File::create(&target)?;
-        std::io::copy(&mut entry, &mut output)?;
-        extracted += 1;
+        Ok(extracted)
+    })();
+    if let Err(error) = extraction {
+        let _ = std::fs::remove_dir_all(&staging);
+        return Err(error);
     }
-    if extracted == 0 {
-        return Err(AppError::new("world_import", "В архиве нет файлов мира"));
+    let final_path = saves.join(&target_folder);
+    if let Err(error) = std::fs::rename(&staging, &final_path) {
+        let _ = std::fs::remove_dir_all(&staging);
+        return Err(AppError::io("Не удалось сохранить импортированный мир", error));
     }
     build_entry(&saves, &target_folder)
         .ok_or_else(|| AppError::new("world_import", "Архив не содержит корректный мир"))
@@ -753,7 +882,8 @@ pub fn list_backups(instance: &Instance, paths: &Paths) -> Result<Vec<WorldBacku
 }
 
 pub fn restore_backup(instance: &Instance, paths: &Paths, file_name: &str) -> Result<usize> {
-    let backup = backups_dir(instance, paths).join(file_name);
+    let dir = backups_dir(instance, paths);
+    let backup = paths.safe_join(&dir, file_name)?;
     if !backup.is_file() {
         return Err(AppError::not_found("Резервная копия не найдена"));
     }
@@ -762,50 +892,169 @@ pub fn restore_backup(instance: &Instance, paths: &Paths, file_name: &str) -> Re
 
     let file = std::fs::File::open(&backup)?;
     let mut archive = zip::ZipArchive::new(file)?;
+    if archive.len() > MAX_ARCHIVE_ENTRIES {
+        return Err(AppError::new("backup", "Архив резервной копии слишком большой"));
+    }
 
-    let mut roots: Vec<String> = Vec::new();
+    let mut raw_entries: Vec<(usize, String, bool)> = Vec::new();
+    let mut all_start_with_saves = true;
+    let mut has_saves_world = false;
     for index in 0..archive.len() {
         let entry = archive.by_index(index)?;
         let Some(name) = entry.enclosed_name() else {
             continue;
         };
-        if let Some(first) = name.components().next() {
-            let root = first.as_os_str().to_string_lossy().to_string();
-            if !root.is_empty() && !roots.contains(&root) {
-                roots.push(root);
-            }
-        }
-    }
-    drop(archive);
-
-    for root in &roots {
-        let target = paths.safe_join(&saves, root)?;
-        if target.is_dir() {
-            std::fs::remove_dir_all(&target)
-                .map_err(|e| AppError::io("Не удалось заменить существующий мир", e))?;
-        }
-    }
-
-    let file = std::fs::File::open(&backup)?;
-    let mut archive = zip::ZipArchive::new(file)?;
-    let mut restored = 0usize;
-    for index in 0..archive.len() {
-        let mut entry = archive.by_index(index)?;
-        let Some(name) = entry.enclosed_name() else {
+        let Some(normalized) = normalized_zip_entry(&name) else {
             continue;
         };
-        let target = paths.safe_join(&saves, &name.to_string_lossy())?;
-        if entry.is_dir() {
-            std::fs::create_dir_all(&target)?;
+        if normalized.split('/').next() != Some("saves") {
+            all_start_with_saves = false;
+        } else if normalized
+            .strip_prefix("saves/")
+            .map(|rest| rest.contains('/'))
+            .unwrap_or(false)
+        {
+            has_saves_world = true;
+        }
+        raw_entries.push((index, normalized, entry.is_dir()));
+    }
+    if raw_entries.is_empty() {
+        return Err(AppError::new("backup", "Архив резервной копии пуст"));
+    }
+    let strip_saves = all_start_with_saves && has_saves_world;
+    let fallback_name = Path::new(file_name)
+        .file_stem()
+        .map(|stem| {
+            let raw = stem.to_string_lossy();
+            let trimmed = raw.trim_end_matches(|c: char| c.is_ascii_digit() || c == '-');
+            let cleaned: String = trimmed
+                .chars()
+                .map(|ch| {
+                    if ch.is_alphanumeric() || ch == '-' || ch == '_' || ch == ' ' {
+                        ch
+                    } else {
+                        '_'
+                    }
+                })
+                .collect();
+            let cleaned = cleaned.trim().to_string();
+            if cleaned.is_empty() {
+                "restored-world".to_string()
+            } else {
+                cleaned
+            }
+        })
+        .unwrap_or_else(|| "restored-world".into());
+
+    let mut planned: Vec<(usize, String, bool)> = Vec::new();
+    let mut roots = BTreeSet::new();
+    for (index, normalized, is_dir) in raw_entries {
+        let rel = if strip_saves {
+            normalized
+                .strip_prefix("saves/")
+                .unwrap_or_default()
+                .to_string()
+        } else {
+            normalized
+        };
+        if rel.is_empty() {
             continue;
         }
-        if let Some(parent) = target.parent() {
-            std::fs::create_dir_all(parent)?;
+        let rel = if rel.contains('/') {
+            rel
+        } else {
+            format!("{fallback_name}/{rel}")
+        };
+        if rel
+            .rsplit('/')
+            .next()
+            .map(is_ignored_entry)
+            .unwrap_or(false)
+        {
+            continue;
         }
-        let mut output = std::fs::File::create(&target)?;
-        std::io::copy(&mut entry, &mut output)?;
-        restored += 1;
+        if let Some((root, _)) = rel.split_once('/') {
+            roots.insert(root.to_string());
+        }
+        planned.push((index, rel, is_dir));
     }
+    if roots.is_empty() || !planned.iter().any(|(_, _, is_dir)| !*is_dir) {
+        return Err(AppError::new("backup", "Архив резервной копии пуст"));
+    }
+
+    let staging = saves.join(format!(".lunex-restore-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(&staging)?;
+    let extraction = (|| -> Result<usize> {
+        let mut remaining = MAX_ARCHIVE_BYTES;
+        let mut restored = 0usize;
+        for (index, rel, is_dir) in &planned {
+            let mut entry = archive.by_index(*index)?;
+            let target = paths.safe_join(&staging, rel)?;
+            if *is_dir {
+                std::fs::create_dir_all(&target)?;
+                continue;
+            }
+            copy_zip_entry(&mut entry, &target, &mut remaining)?;
+            restored += 1;
+        }
+        if restored == 0 {
+            return Err(AppError::new("backup", "В архиве нет файлов мира"));
+        }
+        Ok(restored)
+    })();
+    let restored = match extraction {
+        Ok(count) => count,
+        Err(error) => {
+            let _ = std::fs::remove_dir_all(&staging);
+            return Err(error);
+        }
+    };
+
+    let trash = saves.join(format!(".lunex-restore-old-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(&trash)?;
+    let roots: Vec<String> = roots.into_iter().collect();
+    let mut moved_old: Vec<String> = Vec::new();
+    let mut placed_new: Vec<String> = Vec::new();
+    let swap = (|| -> Result<()> {
+        for root in &roots {
+            let target = paths.safe_join(&saves, root)?;
+            if target.exists() {
+                std::fs::rename(&target, trash.join(root))
+                    .map_err(|e| AppError::io("Не удалось заменить существующий мир", e))?;
+                moved_old.push(root.clone());
+            }
+        }
+        for root in &roots {
+            let staged = paths.safe_join(&staging, root)?;
+            if !staged.exists() {
+                continue;
+            }
+            let target = paths.safe_join(&saves, root)?;
+            std::fs::rename(&staged, &target)
+                .map_err(|e| AppError::io("Не удалось восстановить мир", e))?;
+            placed_new.push(root.clone());
+        }
+        Ok(())
+    })();
+    if let Err(error) = swap {
+        for root in &placed_new {
+            if let Ok(path) = paths.safe_join(&saves, root) {
+                let _ = std::fs::remove_dir_all(path);
+            }
+        }
+        for root in &moved_old {
+            if let (Ok(from), Ok(to)) =
+                (paths.safe_join(&trash, root), paths.safe_join(&saves, root))
+            {
+                let _ = std::fs::rename(from, to);
+            }
+        }
+        let _ = std::fs::remove_dir_all(&staging);
+        let _ = std::fs::remove_dir_all(&trash);
+        return Err(error);
+    }
+    let _ = std::fs::remove_dir_all(&staging);
+    let _ = std::fs::remove_dir_all(&trash);
     Ok(restored)
 }
 
@@ -1162,6 +1411,166 @@ mod tests {
         let imported = import_world(&instance, &paths, &export.to_string_lossy()).unwrap();
         assert_eq!(imported.folder, "Renamed");
         assert_eq!(imported.name, "New Name");
+        let _ = std::fs::remove_dir_all(&paths.root);
+    }
+
+    fn zip_names(path: &Path) -> Vec<String> {
+        let file = std::fs::File::open(path).unwrap();
+        let mut archive = zip::ZipArchive::new(file).unwrap();
+        let mut names = Vec::new();
+        for index in 0..archive.len() {
+            names.push(archive.by_index(index).unwrap().name().to_string());
+        }
+        names.sort();
+        names
+    }
+
+    fn zip_entry_text(path: &Path, name: &str) -> String {
+        let file = std::fs::File::open(path).unwrap();
+        let mut archive = zip::ZipArchive::new(file).unwrap();
+        let mut entry = archive.by_name(name).unwrap();
+        let mut text = String::new();
+        std::io::Read::read_to_string(&mut entry, &mut text).unwrap();
+        text
+    }
+
+    #[test]
+    fn backup_skips_session_lock_and_restore_replaces_world() {
+        let (instance, paths) = temp_instance();
+        let dir = write_test_world(&paths, &instance);
+        std::fs::write(dir.join("session.lock"), b"locked").unwrap();
+        std::fs::write(dir.join("marker.txt"), b"original").unwrap();
+
+        let backup = backup_world(&instance, &paths, "TestWorld").unwrap();
+        let backup_path = PathBuf::from(&backup);
+        let names = zip_names(&backup_path);
+        assert!(names.iter().any(|name| name == "TestWorld/level.dat"));
+        assert!(names.iter().any(|name| name == "TestWorld/marker.txt"));
+        assert!(!names.iter().any(|name| name.ends_with("session.lock")));
+
+        std::fs::write(dir.join("marker.txt"), b"changed").unwrap();
+        std::fs::write(dir.join("extra.txt"), b"extra").unwrap();
+        let file_name = backup_path
+            .file_name()
+            .unwrap()
+            .to_string_lossy()
+            .to_string();
+        let restored = restore_backup(&instance, &paths, &file_name).unwrap();
+        assert!(restored >= 4);
+
+        let world_dir = saves_dir(&instance, &paths).join("TestWorld");
+        assert_eq!(
+            std::fs::read(world_dir.join("marker.txt")).unwrap(),
+            b"original"
+        );
+        assert!(!world_dir.join("extra.txt").exists());
+        assert!(!world_dir.join("session.lock").exists());
+        assert!(world_dir.join("level.dat").is_file());
+        let _ = std::fs::remove_dir_all(&paths.root);
+    }
+
+    #[test]
+    fn auto_backup_restores_saves_layout() {
+        let (instance, paths) = temp_instance();
+        let dir = write_test_world(&paths, &instance);
+        std::fs::write(dir.join("marker.txt"), b"before").unwrap();
+
+        let backup = backup_all_worlds(&instance, &paths).unwrap().unwrap();
+        let backup_path = PathBuf::from(&backup);
+        let names = zip_names(&backup_path);
+        assert!(names.iter().any(|name| name == "saves/TestWorld/level.dat"));
+        let listed = list_backups(&instance, &paths).unwrap();
+        assert_eq!(listed.len(), 1);
+        assert!(listed[0].automatic);
+
+        std::fs::write(dir.join("marker.txt"), b"after").unwrap();
+        std::fs::write(dir.join("extra.txt"), b"extra").unwrap();
+        let file_name = backup_path
+            .file_name()
+            .unwrap()
+            .to_string_lossy()
+            .to_string();
+        restore_backup(&instance, &paths, &file_name).unwrap();
+
+        let world_dir = saves_dir(&instance, &paths).join("TestWorld");
+        assert_eq!(
+            std::fs::read(world_dir.join("marker.txt")).unwrap(),
+            b"before"
+        );
+        assert!(!world_dir.join("extra.txt").exists());
+        assert!(!saves_dir(&instance, &paths).join("saves").exists());
+        let _ = std::fs::remove_dir_all(&paths.root);
+    }
+
+    #[test]
+    fn corrupt_backup_preserves_existing_world() {
+        let (instance, paths) = temp_instance();
+        let dir = write_test_world(&paths, &instance);
+        std::fs::write(dir.join("marker.txt"), b"keep").unwrap();
+        let backups = backups_dir(&instance, &paths);
+        std::fs::create_dir_all(&backups).unwrap();
+
+        std::fs::write(backups.join("broken.zip"), b"not a zip archive").unwrap();
+        assert!(restore_backup(&instance, &paths, "broken.zip").is_err());
+        assert_eq!(
+            std::fs::read(dir.join("marker.txt")).unwrap(),
+            b"keep"
+        );
+        assert!(dir.join("level.dat").is_file());
+
+        let crc_path = backups.join("crc.zip");
+        {
+            let file = std::fs::File::create(&crc_path).unwrap();
+            let mut zip = zip::ZipWriter::new(file);
+            let options = zip::write::SimpleFileOptions::default()
+                .compression_method(zip::CompressionMethod::Stored);
+            zip.start_file("TestWorld/level.dat", options).unwrap();
+            std::io::Write::write_all(&mut zip, b"UNIQUE_PAYLOAD_123456789")
+                .unwrap();
+            zip.finish().unwrap();
+        }
+        let needle = b"UNIQUE_PAYLOAD_123456789";
+        let mut bytes = std::fs::read(&crc_path).unwrap();
+        let position = bytes
+            .windows(needle.len())
+            .position(|window| window == needle)
+            .unwrap();
+        bytes[position] ^= 0xff;
+        std::fs::write(&crc_path, &bytes).unwrap();
+        assert!(restore_backup(&instance, &paths, "crc.zip").is_err());
+        assert_eq!(
+            std::fs::read(dir.join("marker.txt")).unwrap(),
+            b"keep"
+        );
+        assert!(dir.join("level.dat").is_file());
+        let _ = std::fs::remove_dir_all(&paths.root);
+    }
+
+    #[test]
+    fn export_world_replaces_existing_archive() {
+        let (instance, paths) = temp_instance();
+        let dir = write_test_world(&paths, &instance);
+        let destination = paths.root.join("export.zip");
+        std::fs::write(dir.join("marker.txt"), b"first").unwrap();
+        export_world(&instance, &paths, "TestWorld", &destination.to_string_lossy()).unwrap();
+        assert_eq!(
+            zip_entry_text(&destination, "TestWorld/marker.txt"),
+            "first"
+        );
+
+        std::fs::write(dir.join("marker.txt"), b"second").unwrap();
+        export_world(&instance, &paths, "TestWorld", &destination.to_string_lossy()).unwrap();
+        assert_eq!(
+            zip_entry_text(&destination, "TestWorld/marker.txt"),
+            "second"
+        );
+        let leftovers = std::fs::read_dir(&paths.root)
+            .unwrap()
+            .flatten()
+            .map(|entry| entry.file_name().to_string_lossy().to_string())
+            .filter(|name| name.ends_with(".part") || name.ends_with(".old"))
+            .count();
+        assert_eq!(leftovers, 0);
         let _ = std::fs::remove_dir_all(&paths.root);
     }
 }

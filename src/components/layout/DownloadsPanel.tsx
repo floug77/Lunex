@@ -10,6 +10,11 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { api } from "@/lib/api";
+import {
+  localizeFinishedMessage,
+  localizeJobLabel,
+  localizeTask,
+} from "@/lib/backendText";
 import { toastError } from "@/lib/errors";
 import { formatBytes, formatSpeed } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -125,7 +130,7 @@ export function DownloadsPanel() {
                 >
                   <div className="flex items-start justify-between gap-2">
                     <p className="min-w-0 flex-1 truncate text-sm font-bold">
-                      {job.label}
+                      {localizeJobLabel(t, job.label)}
                     </p>
                     <button
                       type="button"
@@ -157,28 +162,31 @@ export function DownloadsPanel() {
               );
             })}
 
-            {tasks.map((task) => (
-              <div
-                key={task.id}
-                className="rounded-[24px] bg-card p-4"
-              >
-                <div className="flex items-center gap-2">
-                  <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" />
-                  <p className="min-w-0 flex-1 truncate text-sm font-bold">
-                    {task.title}
-                  </p>
-                  <span className="text-[11px] font-semibold text-muted-foreground">
-                    {Math.round(task.progress * 100)}%
-                  </span>
+            {tasks.map((rawTask) => {
+              const task = localizeTask(t, rawTask);
+              return (
+                <div
+                  key={task.id}
+                  className="rounded-[24px] bg-card p-4"
+                >
+                  <div className="flex items-center gap-2">
+                    <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" />
+                    <p className="min-w-0 flex-1 truncate text-sm font-bold">
+                      {task.title}
+                    </p>
+                    <span className="text-[11px] font-semibold text-muted-foreground">
+                      {Math.round(task.progress * 100)}%
+                    </span>
+                  </div>
+                  <Progress value={Math.round(task.progress * 100)} className="mt-3" />
+                  {task.message ? (
+                    <p className="mt-2 truncate text-[11px] font-medium text-muted-foreground">
+                      {task.message}
+                    </p>
+                  ) : null}
                 </div>
-                <Progress value={Math.round(task.progress * 100)} className="mt-3" />
-                {task.message ? (
-                  <p className="mt-2 truncate text-[11px] font-medium text-muted-foreground">
-                    {task.message}
-                  </p>
-                ) : null}
-              </div>
-            ))}
+              );
+            })}
           </section>
 
           <section className="space-y-2">
@@ -214,13 +222,16 @@ export function DownloadsPanel() {
                     <XCircle className="mt-0.5 h-4 w-4 shrink-0 text-destructive" />
                   )}
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-semibold">{item.label}</p>
+                    <p className="truncate text-sm font-semibold">
+                      {localizeJobLabel(t, item.label)}
+                    </p>
                     <p className="truncate text-[11px] font-medium text-muted-foreground">
                       {item.cancelled
                         ? t("downloads.cancelled")
                         : item.success
                           ? t("downloads.done")
-                          : item.message || t("downloads.failed")}
+                          : localizeFinishedMessage(t, item.message) ||
+                            t("downloads.failed")}
                     </p>
                   </div>
                 </div>

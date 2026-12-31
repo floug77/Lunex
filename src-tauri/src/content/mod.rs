@@ -437,13 +437,10 @@ async fn install_recursive(
         project_id: project_id.to_string(),
     });
 
-    if !settings.auto_install_dependencies {
-        return Ok(());
-    }
     for dependency in version
         .dependencies
         .iter()
-        .filter(|dep| dep.kind == "required")
+        .filter(|dep| dep.kind.trim().eq_ignore_ascii_case("required"))
     {
         if let Some(dep_project) = &dependency.project_id {
             let dep_version = dependency.version_id.as_deref();
@@ -466,7 +463,7 @@ async fn install_recursive(
                 outcome.skipped.push(format!(
                     "{}: {}",
                     dependency.name.clone().unwrap_or_else(|| dep_project.clone()),
-                    error.message
+                    error.log_line()
                 ));
             }
         }

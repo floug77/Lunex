@@ -4,14 +4,14 @@ import { cn } from "@/lib/utils";
 interface Props {
   children: ReactNode;
   className?: string;
-  /** Transition duration in milliseconds. */
+
   duration?: number;
 }
 
-/**
- * Animates its own height whenever the content changes size, so panels can
- * grow or shrink smoothly when switching between forms.
- */
+
+
+
+
 export function SmoothHeight({ children, className, duration = 420 }: Props) {
   const inner = useRef<HTMLDivElement>(null);
   const [height, setHeight] = useState<number>();

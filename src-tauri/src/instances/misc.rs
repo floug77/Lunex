@@ -59,8 +59,8 @@ pub fn list_screenshots(instance: &Instance, paths: &Paths) -> Result<Vec<FileEn
     list_files(&screenshots_dir(instance, paths), &["png", "jpg", "jpeg"])
 }
 
-/// Renders a downscaled JPEG preview of a screenshot and returns it as a data
-/// URL. The path must lie inside the instance's screenshots folder.
+
+
 pub fn screenshot_thumbnail(instance: &Instance, paths: &Paths, path: &str) -> Result<String> {
     let dir = screenshots_dir(instance, paths);
     let base = dir

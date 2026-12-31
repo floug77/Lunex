@@ -310,7 +310,7 @@ pub async fn check_updates(
                     }
                 }
             }
-            Err(error) => warnings.push(error.message),
+            Err(error) => warnings.push(error.log_line()),
         }
     }
 
@@ -384,11 +384,11 @@ pub async fn check_updates(
                             version_type_allowed(version["version_type"].as_str(), &channel)
                         });
                     }
-                    Err(error) => warnings.push(format!("{}: {}", entry.title, error.message)),
+                    Err(error) => warnings.push(format!("{}: {}", entry.title, error.log_line())),
                 }
             }
         } else if channel == "release" {
-            // No offered update for the release channel.
+
             continue;
         }
         let Some(latest) = candidate else {
@@ -529,7 +529,7 @@ pub async fn check_updates(
                     });
                 }
                 Ok(None) => {}
-                Err(error) => warnings.push(error.message),
+                Err(error) => warnings.push(error.log_line()),
             }
         }
     } else if installed.iter().any(|item| item.source == "curseforge") {

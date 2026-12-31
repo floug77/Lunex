@@ -1,4 +1,4 @@
--- Email verification and password reset tokens.
+
 
 ALTER TABLE accounts ADD COLUMN email_verified INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE accounts ADD COLUMN verify_token_hash TEXT;

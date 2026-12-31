@@ -175,8 +175,8 @@ fn apply_window_background<R: tauri::Runtime>(window: &tauri::WebviewWindow<R>) 
         "light" => false,
         _ => matches!(window.theme(), Ok(tauri::Theme::Dark)),
     };
-    // Keep the native window and webview surfaces on the launcher palette so
-    // DWM's minimize/close animation never exposes a bright strip.
+
+
     let color = if dark {
         tauri::window::Color(18, 18, 18, 255)
     } else {

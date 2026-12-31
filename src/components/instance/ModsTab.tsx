@@ -50,6 +50,10 @@ import { ConfirmDialog } from "@/components/common/ConfirmDialog";
 import { EmptyState } from "@/components/common/EmptyState";
 import { Reveal } from "@/components/common/Reveal";
 import { api, isTauri } from "@/lib/api";
+import {
+  localizeMigrationDetail,
+  localizeWarning,
+} from "@/lib/backendText";
 import { toastError } from "@/lib/errors";
 import { formatBytes, formatDate, formatDateTime, loaderLabel } from "@/lib/format";
 import { useImageSrc } from "@/lib/useImage";
@@ -277,7 +281,7 @@ export function ModsTab({ instance }: { instance: Instance }) {
     }
     if (issue.reason === "lookup_failed") {
       return t("detail.mods.migrateReasonLookupFailed", {
-        detail: issue.detail ?? "—",
+        detail: localizeMigrationDetail(t, issue.reason, issue.detail),
       });
     }
     if (issue.reason === "no_compatible_version") {
@@ -301,7 +305,7 @@ export function ModsTab({ instance }: { instance: Instance }) {
     }
     if (issue.reason === "install_failed") {
       return t("detail.mods.migrateReasonInstallFailed", {
-        detail: issue.detail ?? "—",
+        detail: localizeMigrationDetail(t, issue.reason, issue.detail),
       });
     }
     return t("detail.mods.migrateReasonUnknown");
@@ -1005,7 +1009,7 @@ export function ModsTab({ instance }: { instance: Instance }) {
           <CardContent className="space-y-1 p-3">
             {warnings.map((warning, index) => (
               <p key={index} className="text-xs text-muted-foreground">
-                {warning}
+                {localizeWarning(t, warning)}
               </p>
             ))}
           </CardContent>
@@ -1339,7 +1343,9 @@ export function ModsTab({ instance }: { instance: Instance }) {
                     <div className="space-y-0.5">
                       <p>{t("detail.mods.migrateWarnings")}</p>
                       {migrateResult.warnings.map((warning, index) => (
-                        <p key={`${index}-${warning}`}>{warning}</p>
+                        <p key={`${index}-${warning}`}>
+                          {localizeWarning(t, warning)}
+                        </p>
                       ))}
                     </div>
                   ) : null}

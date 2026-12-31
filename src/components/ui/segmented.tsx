@@ -21,19 +21,19 @@ interface Props<T extends string> {
   onChange: (value: T) => void;
   className?: string;
   disabled?: boolean;
-  /** Compact variant used for dense tab bars. */
+
   size?: "sm" | "md";
-  /** Split the available width equally between the options. */
+
   fill?: boolean;
 }
 
-/**
- * Pill switch with a sliding indicator. Used for tabs, filters and mode
- * switches so every segmented control in the launcher moves the same way.
- *
- * The indicator is measured from the active button, so labels can have
- * different widths and the bar can scroll when there are many tabs.
- */
+
+
+
+
+
+
+
 export function Segmented<T extends string>({
   value,
   options,

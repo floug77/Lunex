@@ -65,11 +65,11 @@ export function OverviewTab({ instance, onChangeTab }: OverviewTabProps) {
           />
           <Info
             label={t("detail.settings.minMemory")}
-            value={`${instance.settings.memoryMinMb} MB`}
+            value={`${instance.settings.memoryMinMb} ${t("common.mb")}`}
           />
           <Info
             label={t("detail.settings.maxMemory")}
-            value={`${instance.settings.memoryMaxMb} MB`}
+            value={`${instance.settings.memoryMaxMb} ${t("common.mb")}`}
           />
           <Info
             label={t("detail.settings.preset")}
@@ -94,7 +94,9 @@ export function OverviewTab({ instance, onChangeTab }: OverviewTabProps) {
           <Info
             label={t("detail.settings.resolution")}
             value={`${instance.settings.width} × ${instance.settings.height}${
-              instance.settings.fullscreen ? " · Fullscreen" : ""
+              instance.settings.fullscreen
+                ? ` · ${t("detail.settings.fullscreen")}`
+                : ""
             }`}
           />
           <Info
@@ -171,9 +173,11 @@ export function OverviewTab({ instance, onChangeTab }: OverviewTabProps) {
                   className="rounded-2xl bg-secondary-container/60 p-3"
                 >
                   <p className="text-xs font-bold text-secondary-on-container">
-                    {hint.title}
+                    {t(`crash.${hint.code}.title`, { defaultValue: t("crash.unknown.title") })}
                   </p>
-                  <p className="mt-0.5 text-xs font-medium text-muted-foreground">{hint.message}</p>
+                  <p className="mt-0.5 text-xs font-medium text-muted-foreground">
+                    {t(`crash.${hint.code}.message`, { defaultValue: t("crash.unknown.message") })}
+                  </p>
                 </div>
               ))
             )}

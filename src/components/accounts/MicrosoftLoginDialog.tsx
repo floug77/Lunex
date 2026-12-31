@@ -68,7 +68,12 @@ export function MicrosoftLoginDialog({ open, onOpenChange }: Props) {
         setStarting(false);
         onOpenChange(false);
       } else if (event.message) {
-        setError(event.message);
+        setError(
+          errorText(
+            t,
+            event.code ? `${event.code}|${event.message}` : event.message,
+          ),
+        );
       }
     })
       .then((fn) => {
@@ -80,7 +85,7 @@ export function MicrosoftLoginDialog({ open, onOpenChange }: Props) {
       cancelled = true;
       unlisten?.();
     };
-  }, [open, onOpenChange, refreshAccounts, refreshSettings]);
+  }, [open, onOpenChange, refreshAccounts, refreshSettings, t]);
 
   async function start() {
     setStarting(true);

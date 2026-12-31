@@ -82,8 +82,8 @@ pub fn save_settings(app: AppHandle, state: State<'_, AppState>, settings: Setti
     Ok(saved)
 }
 
-/// Publishes or removes all offline skins in the background when the user
-/// toggles Lunex Skins sharing. Errors are logged and never block settings.
+
+
 fn sync_lunex_skins(state: &AppState, enabled: bool) {
     let settings = state.settings();
     let paths = state.paths();
@@ -307,7 +307,7 @@ pub async fn check_integrity(
                 match crate::download::sha1_file(&file) {
                     Ok(actual) if actual.eq_ignore_ascii_case(expected) => {}
                     Ok(_) => broken.push(format!("{} — повреждён", item.file_name)),
-                    Err(error) => broken.push(format!("{} — {}", item.file_name, error.message)),
+                    Err(_) => broken.push(format!("{} — повреждён", item.file_name)),
                 }
             }
         }
@@ -476,8 +476,8 @@ pub struct AppRelease {
     pub prerelease: bool,
 }
 
-/// Lists every published GitHub release that ships a Windows NSIS installer,
-/// newest first, so the user can switch to any launcher version.
+
+
 #[tauri::command]
 pub async fn list_app_releases(state: State<'_, AppState>) -> Result<Vec<AppRelease>> {
     let response = state
@@ -542,7 +542,7 @@ pub async fn list_app_releases(state: State<'_, AppState>) -> Result<Vec<AppRele
     Ok(result)
 }
 
-/// Installs a specific published launcher version, including downgrades.
+
 #[tauri::command]
 pub async fn install_app_version(
     app: AppHandle,

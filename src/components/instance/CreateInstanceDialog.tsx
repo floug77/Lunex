@@ -29,7 +29,7 @@ import { errorText, toastError } from "@/lib/errors";
 import { clamp } from "@/lib/utils";
 import { useImageSrc } from "@/lib/useImage";
 import { useAppStore } from "@/stores/app";
-import { formatBytes } from "@/lib/format";
+import { formatBytes, loaderLabel } from "@/lib/format";
 
 interface CreateInstanceDialogProps {
   open: boolean;
@@ -266,7 +266,7 @@ export function CreateInstanceDialog({ open, onOpenChange }: CreateInstanceDialo
                 <SelectContent>
                   {LOADERS.map((loader) => (
                     <SelectItem key={loader} value={loader}>
-                      {loader === "vanilla" ? "Vanilla" : loader === "neoforge" ? "NeoForge" : loader[0].toUpperCase() + loader.slice(1)}
+                      {loaderLabel(loader)}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -297,7 +297,7 @@ export function CreateInstanceDialog({ open, onOpenChange }: CreateInstanceDialo
                   {(loaderVersions.data ?? []).map((version) => (
                     <SelectItem key={version.version} value={version.version}>
                       {version.version}
-                      {version.stable ? "" : " · beta"}
+                      {version.stable ? "" : ` · ${t("common.beta")}`}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -328,7 +328,7 @@ export function CreateInstanceDialog({ open, onOpenChange }: CreateInstanceDialo
             <div className="space-y-2">
               <div className="flex items-center justify-between gap-2">
                 <Label>
-                  {t("instances.memoryLabel")}: {memory} MB
+                  {t("instances.memoryLabel")}: {memory} {t("common.mb")}
                 </Label>
                 <Button
                   variant="ghost"

@@ -1,44 +1,44 @@
-/**
- * Lunex Skins — minimal Yggdrasil-compatible skin service.
- *
- * Endpoints:
- *   GET  /                                            API metadata for authlib-injector
- *   GET  /sessionserver/session/minecraft/profile/:id Profile + signed textures property
- *   POST /api/profiles/minecraft                      Batch profile lookup by name
- *   GET  /textures/:hash                              PNG texture
- *   GET  /skins/:name.json                            CustomSkinLoader (CustomSkinAPI) source
- *   GET  /api/gallery                                 Public gallery of published skins
- *   GET  /api/account/check?name=                     Is a nickname registered?
- *   POST /api/account/register                        Create an account (nickname + password)
- *   POST /api/account/login                           Log in
- *   GET  /api/account                                 Current account and skin
- *   PATCH /api/account                                Change nickname or email
- *   DELETE /api/account                               Delete the account and its skin
- *   POST /api/account/logout                          Revoke the current session
- *   POST /api/account/email/verify                    Confirm an email token
- *   POST /api/account/email/resend                    Send a new confirmation token
- *   POST /api/account/password/forgot                 Start password reset by email
- *   POST /api/account/password/reset                  Complete password reset
- *   GET  /verify-email?token=                         Email confirmation page
- *   GET  /reset-password?token=                       Password reset page
- *   POST /api/skin                                    Publish a skin (Bearer session)
- *   DELETE /api/skin                                  Remove a published skin (Bearer session)
- *   POST /api/skin/offline                            Publish an offline nickname's skin
- *   DELETE /api/skin/offline?name=                    Remove an offline nickname's skin
- *   GET  /health                                      Liveness probe
- *
- * Profiles that are not published in Lunex Skins are resolved through Mojang
- * (with a PlayerDB fallback, because Mojang blocks Workers egress), so
- * Microsoft-account players keep their normal skins on mixed servers.
- *
- * Storage: Workers KV (binding SKINS) for textures and profiles, D1 (binding DB)
- * for accounts, sessions and the public gallery.
- * Secrets: SIGNING_KEY = {"n":"...","e":"AQAB","d":"..."} (base64url, RSA private key)
- *          RESEND_API_KEY = Resend API key (email confirmation and reset)
- * Vars:    PUBLIC_KEY_PEM = PEM-encoded RSA public key
- *          MAIL_FROM = verified sender, for example "Lunex <no-reply@lunex.example>"
- *          SITE_URL = public origin used in email links (optional, defaults to request origin)
- */
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 const MAX_SKIN_BYTES = 128 * 1024;
 const MAX_SKIN_DIMENSION = 1024;
@@ -220,11 +220,11 @@ function cslCacheKey(origin, name) {
   return cacheKey(origin, `/skins/${name.toLowerCase()}.json`);
 }
 
-/**
- * Drops cached profile and CustomSkinLoader responses for a nickname, so a
- * freshly published or removed skin is visible right away instead of after
- * the 30-60 second edge cache expires.
- */
+
+
+
+
+
 async function purgeSkinCache(request, name) {
   const origin = new URL(request.url).origin;
   const uuid = offlineUuid(name);
@@ -278,16 +278,16 @@ async function profile(request, env, rawUuid) {
   return response;
 }
 
-/**
- * Returns a profile for a UUID that was never published in Lunex Skins (for
- * example a Microsoft-account player).
- *
- * The official session server is tried first. Mojang currently answers
- * Cloudflare Workers egress with HTTP 403, so a cached copy of the very same
- * Mojang-signed `textures` property is requested from PlayerDB instead. The
- * property is only passed through when it is signed for this UUID and every
- * texture URL points at Mojang's official texture host.
- */
+
+
+
+
+
+
+
+
+
+
 async function proxyMojangProfile(request, uuid) {
   const search = new URL(request.url).search;
   const direct = await fetchJson(
@@ -334,7 +334,7 @@ function noContent() {
 
 const MOJANG_TEXTURE_HOSTS = new Set(["textures.minecraft.net"]);
 
-/** True when a textures property belongs to `uuid` and uses Mojang's CDN. */
+
 function isMojangTextures(value, uuid) {
   if (typeof value !== "string") return false;
   let decoded;
@@ -370,7 +370,7 @@ function base64ToUtf8(value) {
   return new TextDecoder().decode(bytes);
 }
 
-/** Fetches JSON with a hard timeout. Returns null on any failure. */
+
 async function fetchJson(url, init = {}, timeoutMs = 5000) {
   try {
     const response = await fetch(url, {
@@ -385,11 +385,11 @@ async function fetchJson(url, init = {}, timeoutMs = 5000) {
   }
 }
 
-/**
- * Batch lookup used by Minecraft for name -> UUID resolution. Published Lunex
- * nicknames come from KV; everything else is resolved through Mojang, with a
- * PlayerDB fallback for the same egress restriction as profile lookups.
- */
+
+
+
+
+
 async function profileLookup(request, env) {
   let names;
   try {
@@ -494,7 +494,7 @@ async function cslSkin(request, env, name) {
   return response;
 }
 
-/* -------------------------------- Accounts -------------------------------- */
+
 
 class HttpError extends Error {
   constructor(status, error, message) {
@@ -927,7 +927,7 @@ async function accountUpdate(request, env) {
 
   let verificationSent = false;
   if (emailChanged) {
-    // Old links must not be able to confirm or reset the new address.
+
     await env.DB.prepare(
       `UPDATE accounts
        SET verify_token_hash = NULL, verify_expires = NULL,
@@ -1446,7 +1446,7 @@ async function gallery(request, env) {
   );
 }
 
-/* --------------------------------- Skins ---------------------------------- */
+
 
 async function upload(request, env) {
   const auth = await requireAuth(request, env);
@@ -1492,7 +1492,7 @@ async function upload(request, env) {
   )
     .bind(auth.account.id, hash, model, now)
     .run();
-  // A nickname can be registered after it was published anonymously.
+
   await env.DB.prepare("DELETE FROM offline_skins WHERE name_key = ?1")
     .bind(auth.account.name_key)
     .run();
@@ -1501,15 +1501,15 @@ async function upload(request, env) {
   return json({ ok: true, uuid, hash });
 }
 
-/**
- * Decodes and sanitizes the PNG payload shared by the authenticated and the
- * offline publish endpoints.
- */
+
+
+
+
 function decodeSkinImage(body) {
   if (typeof body.image !== "string" || body.image.length === 0) {
     throw new HttpError(400, "invalid_image", "Не передано изображение скина.");
   }
-  // Reject oversized payloads before allocating the decoded buffer.
+
   if (body.image.length > Math.ceil((MAX_SKIN_BYTES * 4) / 3) + 8) {
     throw new HttpError(
       413,
@@ -1543,13 +1543,13 @@ function decodeSkinImage(body) {
   }
 }
 
-/**
- * Publishes the skin of an offline account without a Lunex registration.
- *
- * Offline nicknames already have deterministic UUIDs, so the service only
- * needs the nickname and the PNG. Registered nicknames are intentionally
- * rejected so a stranger cannot overwrite the skin of a real Lunex account.
- */
+
+
+
+
+
+
+
 async function uploadOffline(request, env) {
   const body = await jsonBody(request);
   const name = cleanName(body.name);
@@ -1563,10 +1563,10 @@ async function uploadOffline(request, env) {
     .bind(nameKey)
     .first();
   if (registered) {
-    // Registered accounts keep control of their skin once they published one
-    // or had one published for them. An empty account row (for example a
-    // leftover nickname from launcher registration) must not block the owner
-    // of the local offline account from publishing their skin.
+
+
+
+
     const existingSkin = await env.DB.prepare(
       "SELECT 1 AS found FROM skins WHERE account_id = ?1 LIMIT 1",
     )
@@ -1627,7 +1627,7 @@ async function uploadOffline(request, env) {
   return json({ ok: true, uuid, hash });
 }
 
-/** Removes an anonymously published offline skin. */
+
 async function unpublishOffline(request, env) {
   let name = "";
   try {
@@ -1674,10 +1674,10 @@ async function unpublishOffline(request, env) {
   return json({ ok: true });
 }
 
-/**
- * Removes a published nickname. Idempotent: deleting an unknown or already
- * removed nickname succeeds, so the launcher can retry safely.
- */
+
+
+
+
 async function unpublish(request, env) {
   const auth = await requireAuth(request, env);
   const uuid = offlineUuid(auth.account.name);
@@ -1693,7 +1693,7 @@ async function unpublish(request, env) {
   return json({ ok: true });
 }
 
-/* ------------------------------- PNG handling ------------------------------ */
+
 
 function sanitizePng(input) {
   const signature = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
@@ -1814,7 +1814,7 @@ function readUint32(bytes, offset) {
   );
 }
 
-/* --------------------------------- Crypto --------------------------------- */
+
 
 async function signValue(value, env) {
   const key = JSON.parse(env.SIGNING_KEY);
@@ -1885,7 +1885,7 @@ function base64UrlToBigInt(value) {
   return bytesToBigInt(base64ToBytes(padded));
 }
 
-/* --------------------------------- Helpers -------------------------------- */
+
 
 function bytesToBase64(bytes) {
   let binary = "";
@@ -1913,9 +1913,9 @@ function json(data, status = 200, headers = {}) {
   });
 }
 
-/* ------------------------------ Offline UUID ------------------------------ */
 
-// UUID.nameUUIDFromBytes(("OfflinePlayer:" + name).getBytes(UTF_8))
+
+
 function offlineUuid(name) {
   const bytes = md5(new TextEncoder().encode(`OfflinePlayer:${name}`));
   bytes[6] = (bytes[6] & 0x0f) | 0x30;
@@ -1923,7 +1923,7 @@ function offlineUuid(name) {
   return [...bytes].map((byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
-// Compact MD5 (RFC 1321). Only used for the deterministic offline UUID.
+
 function md5(input) {
   const shifts = [
     7, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22, 5, 9, 14, 20,

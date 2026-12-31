@@ -11,6 +11,8 @@ import { AppShell } from "@/components/layout/AppShell";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { api, isTauri } from "@/lib/api";
+import { localizeFinishedMessage } from "@/lib/backendText";
+import { errorText } from "@/lib/errors";
 import { onEvent } from "@/lib/events";
 import i18n from "@/i18n";
 import { applyAppearance, useAppStore } from "@/stores/app";
@@ -52,7 +54,9 @@ function BootError({ message }: { message: string }) {
           </div>
           <div className="space-y-2">
             <h1 className="text-lg font-semibold">{t("errors.generic")}</h1>
-            <p className="break-words text-sm text-muted-foreground">{message}</p>
+            <p className="break-words text-sm text-muted-foreground">
+              {errorText(t, message)}
+            </p>
             {!isTauri() ? (
               <p className="rounded-lg bg-muted p-3 text-left font-mono text-xs text-muted-foreground">
                 npm run tauri:dev
@@ -81,8 +85,8 @@ export default function App() {
     void init();
   }, [init]);
 
-  // Arm interface-size transitions only after the first ready frame so the
-  // launcher never plays a resize animation while starting up.
+
+
   useEffect(() => {
     if (!ready) return;
     let inner = 0;
@@ -189,7 +193,10 @@ export default function App() {
           if (finished.success) {
             toast.success(i18n.t("downloads.done"));
           } else if (!finished.cancelled) {
-            toast.error(finished.message || i18n.t("downloads.failed"));
+            toast.error(
+              localizeFinishedMessage(i18n.t, finished.message) ||
+                i18n.t("downloads.failed"),
+            );
           }
         }),
         onEvent("task:progress", (task) =>

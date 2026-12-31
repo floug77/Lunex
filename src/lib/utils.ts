@@ -18,5 +18,9 @@ export function splitError(value: string): { code: string; message: string } {
   if (index > 0 && /^[a-z0-9_]+$/i.test(value.slice(0, index))) {
     return { code: value.slice(0, index), message: value.slice(index + 1) };
   }
+  const bracket = value.match(/^\[([a-z0-9_]+)\]\s*([\s\S]*)$/i);
+  if (bracket) {
+    return { code: bracket[1], message: bracket[2] };
+  }
   return { code: "generic", message: value };
 }

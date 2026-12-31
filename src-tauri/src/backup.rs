@@ -9,64 +9,110 @@ const DB_NAME: &str = "lunex.db";
 const DB_RESTORE: &str = "lunex.db.restore";
 const SETTINGS_RESTORE: &str = "settings.restore.json";
 
-/// Writes a portable copy of the launcher state: accounts database, settings,
-/// skins, icons and per-instance metadata. World files, mods and libraries are
-/// intentionally skipped so the archive stays small.
+
+
+
 pub fn export_backup(paths: &Paths, destination: &Path) -> Result<u64> {
-    if let Some(parent) = destination.parent() {
-        std::fs::create_dir_all(parent)?;
-    }
-    let file = std::fs::File::create(destination)?;
-    let mut zip = zip::ZipWriter::new(file);
-    let options = zip::write::SimpleFileOptions::default()
-        .compression_method(zip::CompressionMethod::Deflated);
+    let parent = destination
+        .parent()
+        .ok_or_else(|| AppError::new("backup", "Некорректный путь резервной копии"))?;
+    std::fs::create_dir_all(parent)?;
+    let base = destination
+        .file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or("lunex-backup.zip");
+    let temp = parent.join(format!(".{base}.{}.part", uuid::Uuid::new_v4()));
+    let build = (|| -> Result<u64> {
+        let file = std::fs::File::create(&temp)?;
+        let mut zip = zip::ZipWriter::new(file);
+        let options = zip::write::SimpleFileOptions::default()
+            .compression_method(zip::CompressionMethod::Deflated);
 
-    let manifest = serde_json::json!({
-        "format": 1,
-        "app": "lunex",
-        "version": env!("CARGO_PKG_VERSION"),
-        "createdAt": chrono::Utc::now().timestamp(),
-        "dataDir": paths.root.to_string_lossy(),
-    });
-    zip.start_file(MANIFEST, options)?;
-    zip.write_all(serde_json::to_string_pretty(&manifest)?.as_bytes())?;
+        let manifest = serde_json::json!({
+            "format": 1,
+            "app": "lunex",
+            "version": env!("CARGO_PKG_VERSION"),
+            "createdAt": chrono::Utc::now().timestamp(),
+            "dataDir": paths.root.to_string_lossy(),
+        });
+        zip.start_file(MANIFEST, options)?;
+        zip.write_all(serde_json::to_string_pretty(&manifest)?.as_bytes())?;
 
-    add_file(&mut zip, &paths.db_file(), DB_NAME, options)?;
-    if let Ok(settings) = Paths::settings_file() {
-        add_file(&mut zip, &settings, "settings.json", options)?;
-    }
-    add_dir(&mut zip, &paths.root.join("skins"), "skins", options)?;
-    add_dir(&mut zip, &paths.icons(), "icons", options)?;
+        add_file(&mut zip, &paths.db_file(), DB_NAME, options)?;
+        if let Ok(settings) = Paths::settings_file() {
+            add_file(&mut zip, &settings, "settings.json", options)?;
+        }
+        add_dir(&mut zip, &paths.root.join("skins"), "skins", options)?;
+        add_dir(&mut zip, &paths.icons(), "icons", options)?;
 
-    if let Ok(entries) = std::fs::read_dir(paths.instances()) {
-        for entry in entries.flatten() {
-            let dir = entry.path();
-            if !dir.is_dir() {
-                continue;
-            }
-            let id = match entry.file_name().to_str() {
-                Some(id) => id.to_string(),
-                None => continue,
-            };
-            let meta = dir.join("instance.json");
-            if meta.is_file() {
-                add_file(
-                    &mut zip,
-                    &meta,
-                    &format!("instances/{id}/instance.json"),
-                    options,
-                )?;
+        if let Ok(entries) = std::fs::read_dir(paths.instances()) {
+            for entry in entries.flatten() {
+                let dir = entry.path();
+                if !dir.is_dir() {
+                    continue;
+                }
+                let id = match entry.file_name().to_str() {
+                    Some(id) => id.to_string(),
+                    None => continue,
+                };
+                let meta = dir.join("instance.json");
+                if meta.is_file() {
+                    add_file(
+                        &mut zip,
+                        &meta,
+                        &format!("instances/{id}/instance.json"),
+                        options,
+                    )?;
+                }
             }
         }
-    }
 
-    let file = zip.finish()?;
-    Ok(file.metadata().map(|meta| meta.len()).unwrap_or(0))
+        let file = zip.finish()?;
+        let _ = file.sync_all();
+        Ok(file.metadata().map(|meta| meta.len()).unwrap_or(0))
+    })();
+    let bytes = match build {
+        Ok(bytes) => bytes,
+        Err(error) => {
+            let _ = std::fs::remove_file(&temp);
+            return Err(error);
+        }
+    };
+    if let Err(error) = replace_file(&temp, destination) {
+        let _ = std::fs::remove_file(&temp);
+        return Err(AppError::io("Не удалось сохранить резервную копию", error));
+    }
+    Ok(bytes)
 }
 
-/// Restores skins, icons and instance metadata right away, then stages the
-/// database and settings for the next launch: SQLite is open while the
-/// launcher runs, so it cannot be replaced underneath the live connection.
+fn replace_file(temp: &Path, target: &Path) -> std::io::Result<()> {
+    if !target.exists() {
+        return std::fs::rename(temp, target);
+    }
+    let old = target.with_file_name(format!(
+        ".{}.{}.old",
+        target
+            .file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or("restore"),
+        uuid::Uuid::new_v4()
+    ));
+    std::fs::rename(target, &old)?;
+    match std::fs::rename(temp, target) {
+        Ok(()) => {
+            let _ = std::fs::remove_file(&old);
+            Ok(())
+        }
+        Err(error) => {
+            let _ = std::fs::rename(&old, target);
+            Err(error)
+        }
+    }
+}
+
+
+
+
 pub fn import_backup(paths: &Paths, source: &Path) -> Result<()> {
     let file = std::fs::File::open(source)
         .map_err(|error| AppError::io("Не удалось открыть архив резервной копии", error))?;
@@ -149,7 +195,7 @@ pub fn import_backup(paths: &Paths, source: &Path) -> Result<()> {
     Ok(())
 }
 
-/// Applies a staged restore before the database is opened. Runs on startup.
+
 pub fn apply_pending_restore(paths: &Paths) {
     let restore = paths.root.join(DB_RESTORE);
     if restore.is_file() {
@@ -164,7 +210,7 @@ pub fn apply_pending_restore(paths: &Paths) {
     }
 }
 
-/// Applies a staged settings restore. Called from `Settings::load`.
+
 pub fn take_pending_settings(path: &Path) -> Option<PathBuf> {
     let restore = path.with_file_name(SETTINGS_RESTORE);
     if restore.is_file() {
@@ -220,14 +266,154 @@ fn add_dir(
 }
 
 fn write_entry<R: Read>(entry: &mut R, target: &Path) -> Result<()> {
-    if let Some(parent) = target.parent() {
-        std::fs::create_dir_all(parent)?;
+    let parent = target
+        .parent()
+        .ok_or_else(|| AppError::new("backup", "Некорректный путь восстановления"))?;
+    std::fs::create_dir_all(parent)?;
+    let base = target
+        .file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or("restore.bin");
+    let temp = parent.join(format!(".{base}.{}.part", uuid::Uuid::new_v4()));
+    let write = (|| -> Result<()> {
+        let mut file = std::fs::File::create(&temp)?;
+        std::io::copy(entry, &mut file)?;
+        let _ = file.sync_all();
+        Ok(())
+    })();
+    if let Err(error) = write {
+        let _ = std::fs::remove_file(&temp);
+        return Err(error);
     }
-    let mut file = std::fs::File::create(target)?;
-    std::io::copy(entry, &mut file)?;
+    if let Err(error) = replace_file(&temp, target) {
+        let _ = std::fs::remove_file(&temp);
+        return Err(AppError::io(
+            "Не удалось восстановить файл из резервной копии",
+            error,
+        ));
+    }
     Ok(())
 }
 
 fn is_plain_name(name: &str) -> bool {
     !name.is_empty() && name != "." && name != ".." && !name.contains('/') && !name.contains('\\')
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn temp_paths() -> Paths {
+        let root = std::env::temp_dir().join(format!("lunex-backup-{}", uuid::Uuid::new_v4()));
+        let paths = Paths::new(root);
+        paths.ensure().unwrap();
+        paths
+    }
+
+    #[test]
+    fn export_backup_archives_data_and_replaces_existing_file() {
+        let paths = temp_paths();
+        std::fs::write(paths.db_file(), b"db-v1").unwrap();
+        let instance_dir = paths.instance_dir("abc");
+        std::fs::create_dir_all(&instance_dir).unwrap();
+        std::fs::write(instance_dir.join("instance.json"), b"{\"id\":\"abc\"}").unwrap();
+        std::fs::write(paths.icons().join("icon.png"), b"png").unwrap();
+        let destination = paths.root.join("backup.zip");
+
+        let first = export_backup(&paths, &destination).unwrap();
+        assert!(first > 0);
+        assert!(destination.is_file());
+        std::fs::write(paths.db_file(), b"db-v2").unwrap();
+        assert!(export_backup(&paths, &destination).unwrap() > 0);
+
+        let file = std::fs::File::open(&destination).unwrap();
+        let mut archive = zip::ZipArchive::new(file).unwrap();
+        let manifest: serde_json::Value = {
+            let mut manifest = String::new();
+            let mut entry = archive.by_name(MANIFEST).unwrap();
+            std::io::Read::read_to_string(&mut entry, &mut manifest).unwrap();
+            serde_json::from_str(&manifest).unwrap()
+        };
+        assert_eq!(manifest["app"], "lunex");
+        let db = {
+            let mut db = Vec::new();
+            let mut entry = archive.by_name(DB_NAME).unwrap();
+            std::io::Read::read_to_end(&mut entry, &mut db).unwrap();
+            db
+        };
+        assert_eq!(db, b"db-v2");
+        assert!(archive.by_name("icons/icon.png").is_ok());
+        assert!(archive.by_name("instances/abc/instance.json").is_ok());
+
+        let leftovers = std::fs::read_dir(&paths.root)
+            .unwrap()
+            .flatten()
+            .map(|entry| entry.file_name().to_string_lossy().to_string())
+            .filter(|name| name.ends_with(".part") || name.ends_with(".old"))
+            .count();
+        assert_eq!(leftovers, 0);
+        let _ = std::fs::remove_dir_all(&paths.root);
+    }
+
+    #[test]
+    fn import_backup_restores_data_and_skips_traversal() {
+        let paths = temp_paths();
+        let source = paths.root.join("source.zip");
+        {
+            let file = std::fs::File::create(&source).unwrap();
+            let mut zip = zip::ZipWriter::new(file);
+            let options = zip::write::SimpleFileOptions::default()
+                .compression_method(zip::CompressionMethod::Stored);
+            zip.start_file(MANIFEST, options).unwrap();
+            std::io::Write::write_all(
+                &mut zip,
+                br#"{"format":1,"app":"lunex","version":"1.6.1"}"#,
+            )
+            .unwrap();
+            zip.start_file(DB_NAME, options).unwrap();
+            std::io::Write::write_all(&mut zip, b"db-restored").unwrap();
+            zip.start_file("skins/avatar.png", options).unwrap();
+            std::io::Write::write_all(&mut zip, b"skin").unwrap();
+            zip.start_file("icons/icon.png", options).unwrap();
+            std::io::Write::write_all(&mut zip, b"icon").unwrap();
+            zip.start_file("instances/abc/instance.json", options).unwrap();
+            std::io::Write::write_all(&mut zip, b"{\"id\":\"abc\"}").unwrap();
+            zip.start_file("../escape.txt", options).unwrap();
+            std::io::Write::write_all(&mut zip, b"escape").unwrap();
+            zip.start_file("skins/../escape.png", options).unwrap();
+            std::io::Write::write_all(&mut zip, b"escape").unwrap();
+            zip.finish().unwrap();
+        }
+
+        import_backup(&paths, &source).unwrap();
+        assert_eq!(
+            std::fs::read(paths.root.join(DB_RESTORE)).unwrap(),
+            b"db-restored"
+        );
+        assert_eq!(
+            std::fs::read(paths.root.join("skins").join("avatar.png")).unwrap(),
+            b"skin"
+        );
+        assert_eq!(
+            std::fs::read(paths.icons().join("icon.png")).unwrap(),
+            b"icon"
+        );
+        assert_eq!(
+            std::fs::read(paths.instance_dir("abc").join("instance.json")).unwrap(),
+            b"{\"id\":\"abc\"}"
+        );
+        assert!(!paths.root.parent().unwrap().join("escape.txt").exists());
+        assert!(!paths.root.join("escape.png").exists());
+        let _ = std::fs::remove_dir_all(&paths.root);
+    }
+
+    #[test]
+    fn import_backup_rejects_corrupt_archive() {
+        let paths = temp_paths();
+        let source = paths.root.join("broken.zip");
+        std::fs::write(&source, b"broken").unwrap();
+        assert!(import_backup(&paths, &source).is_err());
+        assert!(!paths.root.join(DB_RESTORE).exists());
+        let _ = std::fs::remove_dir_all(&paths.root);
+    }
 }

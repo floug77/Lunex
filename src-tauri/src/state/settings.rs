@@ -31,7 +31,6 @@ pub struct Settings {
     pub curseforge_api_key: String,
     pub microsoft_client_id: String,
     pub modrinth_user_agent: String,
-    pub auto_install_dependencies: bool,
     pub auto_update_launcher: bool,
     pub update_channel: String,
     pub last_instance: Option<String>,
@@ -75,7 +74,6 @@ impl Default for Settings {
                 "LunexLauncher/{} (lunex)",
                 env!("CARGO_PKG_VERSION")
             ),
-            auto_install_dependencies: true,
             auto_update_launcher: true,
             update_channel: "stable".into(),
             last_instance: None,
@@ -139,8 +137,8 @@ impl Settings {
         result
     }
 
-    /// Enables skin sharing exactly once for installations updated from 1.5.5,
-    /// where the option was forced off and had no toggle.
+
+
     fn migrate_skin_sharing(file: &std::path::Path, settings: &mut Settings) {
         let Some(root) = file.parent() else {
             return;

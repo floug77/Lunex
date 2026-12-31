@@ -36,8 +36,8 @@ fn activate(state: &AppState, account_id: &str) -> Result<()> {
     Ok(())
 }
 
-/// Removes the local game profile that mirrors a Lunex account after the
-/// remote session or account is gone. Microsoft accounts are only unlinked.
+
+
 fn drop_local_lunex_profile(
     state: &State<'_, AppState>,
     account_id: &str,
@@ -124,16 +124,16 @@ pub fn list_accounts(state: State<'_, AppState>) -> Result<Vec<AccountRecord>> {
     let paths = state.paths();
     for account in &accounts {
         if account.kind == "offline" {
-            // Migrates legacy NTFS alternate-data-stream skins to regular files.
+
             let _ = local_skin_file(&paths, &account.id);
         }
     }
     Ok(accounts)
 }
 
-/// Creates or updates the local offline profile that represents a Lunex
-/// account. Lunex accounts are normal offline Minecraft accounts, but their
-/// nickname is owned by the server and cannot be created anonymously.
+
+
+
 fn ensure_lunex_account(
     state: &State<'_, AppState>,
     remote: &crate::lunex_account::LunexAccount,
@@ -368,8 +368,8 @@ pub async fn lunex_login(
     Ok(account)
 }
 
-/// Validates the launcher-wide Lunex session. The account list may contain
-/// Microsoft accounts, but the launcher itself requires a Lunex login.
+
+
 #[tauri::command]
 pub async fn lunex_gate_status(
     state: State<'_, AppState>,
@@ -415,8 +415,8 @@ pub async fn lunex_gate_status(
         };
     }
 
-    // Migration path for accounts created by 1.5.x: use an existing per-account
-    // token as the launcher session instead of forcing another login.
+
+
     let accounts = {
         let connection = state.db.lock();
         db::list_accounts(&connection)?
@@ -1078,11 +1078,11 @@ async fn apply_skin_bytes(
     Ok(data)
 }
 
-/// Path to the locally stored skin for an account.
-///
-/// Older versions stored offline skins in an NTFS alternate data stream
-/// (`offline:<uuid>.png`). Those paths are not portable, so 1.5.4 migrates
-/// them to a regular file (`offline_<uuid>.png`) on first access.
+
+
+
+
+
 pub(crate) fn local_skin_file(
     paths: &crate::state::paths::Paths,
     account_id: &str,
@@ -1107,8 +1107,8 @@ pub(crate) fn local_skin_file(
     path
 }
 
-/// Re-applies the locally stored offline skin to an instance right before
-/// launch, so skins still work for instances created after the skin was set.
+
+
 pub(crate) fn sync_offline_skin_for_instance(
     skin_file: &std::path::Path,
     game_dir: &std::path::Path,

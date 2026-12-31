@@ -499,6 +499,14 @@ pub async fn repair_instance(
     );
 
     if !instance.loader.is_vanilla() {
+        let loader_version = crate::loaders::resolve_loader_version(
+            &state.client(),
+            &instance.loader.kind,
+            &instance.game_version,
+            &instance.loader.version,
+        )
+        .await?;
+        instance.loader.version = loader_version.clone();
         let version_id = crate::loaders::install_loader(
             &app,
             state.inner(),
@@ -506,7 +514,7 @@ pub async fn repair_instance(
             &settings,
             &instance.loader.kind,
             &instance.game_version,
-            &instance.loader.version,
+            &loader_version,
             &game_dir,
         )
         .await?;
@@ -606,7 +614,7 @@ pub async fn install_performance_mods(
             Err(error) => {
                 outcome
                     .skipped
-                    .push(format!("{slug}: {}", error.message));
+                    .push(format!("{slug}: {}", error.log_line()));
                 continue;
             }
         };
@@ -631,7 +639,7 @@ pub async fn install_performance_mods(
             Err(error) => {
                 outcome
                     .skipped
-                    .push(format!("{slug}: {}", error.message));
+                    .push(format!("{slug}: {}", error.log_line()));
             }
         }
     }

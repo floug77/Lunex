@@ -1,7 +1,7 @@
-// Generates the RSA key pair used to sign Yggdrasil `textures` properties.
-// The private key is printed to stdout as JSON (n/e/d, base64url) and must be
-// stored as the `SIGNING_KEY` secret in Cloudflare, never committed.
-// The public key is printed to stderr as PEM and is safe to publish.
+
+
+
+
 
 import { generateKeyPairSync } from "node:crypto";
 

@@ -51,6 +51,7 @@ import { PageHeader } from "@/components/common/PageHeader";
 import { Loading } from "@/components/common/Loading";
 import { ConfirmDialog } from "@/components/common/ConfirmDialog";
 import { api, isTauri } from "@/lib/api";
+import { localizeIntegrityItem } from "@/lib/backendText";
 import { toastError } from "@/lib/errors";
 import { formatBytes } from "@/lib/format";
 import { clamp, cn } from "@/lib/utils";
@@ -805,7 +806,7 @@ export default function SettingsPage() {
           <div className="space-y-2">
             <div className="flex items-center justify-between text-sm">
               <Label>{t("settings.defaultRam")}</Label>
-              <span className="text-muted-foreground">{form.memoryMaxMb} MB</span>
+              <span className="text-muted-foreground">{form.memoryMaxMb} {t("common.mb")}</span>
             </div>
             <Slider
               value={[form.memoryMaxMb]}
@@ -824,7 +825,7 @@ export default function SettingsPage() {
           <div className="space-y-2">
             <div className="flex items-center justify-between text-sm">
               <Label>{t("settings.minRam")}</Label>
-              <span className="text-muted-foreground">{form.memoryMinMb} MB</span>
+              <span className="text-muted-foreground">{form.memoryMinMb} {t("common.mb")}</span>
             </div>
             <Slider
               value={[form.memoryMinMb]}
@@ -1022,12 +1023,6 @@ export default function SettingsPage() {
             <p className="text-[11px] text-muted-foreground">{t("settings.proxyHint")}</p>
           </div>
           </div>
-          <ToggleRow
-            label={t("settings.autoInstallDeps")}
-            description={t("settings.autoInstallDepsHint")}
-            checked={form.autoInstallDependencies}
-            onChange={(checked) => void commit({ autoInstallDependencies: checked })}
-          />
         </CardContent>
       </Card>
 
@@ -1144,7 +1139,7 @@ export default function SettingsPage() {
                   <div className="mt-1 max-h-32 overflow-auto font-mono text-[10px] text-muted-foreground scrollbar-thin">
                     {integrity.broken.map((file) => (
                       <p key={file} className="truncate">
-                        {file}
+                        {localizeIntegrityItem(t, file)}
                       </p>
                     ))}
                   </div>
@@ -1279,7 +1274,7 @@ export default function SettingsPage() {
           <CardTitle>{t("settings.about")}</CardTitle>
         </CardHeader>
         <CardContent className="grid gap-3 sm:grid-cols-2">
-          <Info label={t("settings.version")} value={`v${system?.version ?? "1.6.0"}`} />
+          <Info label={t("settings.version")} value={`v${system?.version ?? "1.6.1"}`} />
           <Info label={t("settings.os")} value={system?.os ?? "—"} />
           <Info label={t("settings.arch")} value={system?.arch ?? "—"} />
           <Info

@@ -1,17 +1,17 @@
-/**
- * Smooths abrupt layout shifts inside the main content area.
- *
- * Sidebar collapse, interface-scale changes and window resizing reflow
- * wrapping rows and centered sections. Those reflows are discrete: a button
- * can jump from one flex line (or one column) to another in a single frame.
- *
- * This controller samples element boxes while a layout transition is active.
- * Continuous movement is followed immediately (so nothing trails behind the
- * sidebar), while a sudden displacement is absorbed into an offset that eases
- * back to zero. Offsets are stored in absolute viewport coordinates and only
- * the difference from a tracked ancestor is written, which keeps descendants
- * moving together without double transforms.
- */
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 type MotionItem = {
   el: HTMLElement;
@@ -65,13 +65,13 @@ type LayoutSession = {
   prevMainHeight: number;
 };
 
-// Critically damped spring frequency (1/ms). Glides in roughly half a second
-// with a gentle start and a soft landing, unlike an exponential that kicks off
-// at full speed on its very first frame.
+
+
+
 const SPRING_OMEGA = 0.013;
 const HOLD_MS = 560;
 const SETTLE_EPS = 0.16;
-const SETTLE_VELOCITY = 0.02; // px/ms
+const SETTLE_VELOCITY = 0.02;
 const JUMP_X = 24;
 const JUMP_Y = 9;
 const FOLLOW_RESIZE_FRAME = 48;
@@ -159,8 +159,8 @@ function refreshBaseline() {
     baseline = null;
     return;
   }
-  // Capturing boxes while a finite transition/animation is still moving them
-  // would store half-scaled/half-shifted positions as the resting baseline.
+
+
   if (hasRunningFiniteAnimations(main)) {
     scheduleBaselineRefresh(140);
     return;
@@ -210,9 +210,9 @@ function stopSession(scheduleRefresh: boolean) {
   cancelAnimationFrame(active.raf);
   clearTouched(active);
   active.main.classList.remove("md3-layout-moving");
-  // When a glide ends normally every transition it shadows has finished
-  // (HOLD_MS covers the longest one), so capture the fresh resting boxes now
-  // instead of leaving a stale baseline for an immediate next resize.
+
+
+
   if (scheduleRefresh) refreshBaseline();
 }
 
@@ -227,9 +227,9 @@ function collectItems(main: HTMLElement): MotionItem[] {
   const items: MotionItem[] = [];
   const indexByNode = new Map<HTMLElement, number>();
   const roots = main.querySelectorAll<HTMLElement>("*");
-  // Fixed/sticky overlays, side panels and continuously animated decorative
-  // elements do not follow content reflow, so neither they nor their
-  // descendants should receive glide offsets.
+
+
+
   const excludedRoots: HTMLElement[] = [];
 
   for (const el of roots) {
@@ -241,10 +241,10 @@ function collectItems(main: HTMLElement): MotionItem[] {
     }
     if (el instanceof SVGElement) continue;
     if (SKIP_TAGS.has(el.tagName)) continue;
-    // offsetParent is null for display:none boxes, which have no transformable
-    // box to move. Inline/contents boxes are also skipped because transforms
-    // do not apply to them; their child boxes still find the nearest tracked
-    // ancestor below.
+
+
+
+
     if (el.offsetParent === null) continue;
     const style = getComputedStyle(el);
     if (style.display === "inline" || style.display === "contents") continue;
@@ -306,9 +306,9 @@ function createSession(
   const shiftX = old ? old.scrollLeft - main.scrollLeft : 0;
   const shiftY = old ? old.scrollTop - main.scrollTop : 0;
 
-  // Capture the pre-change boxes before any transition progresses. When
-  // started from a window resize event the layout has already changed, so the
-  // idle baseline supplies the boxes from the previous size instead.
+
+
+
   for (let i = 0; i < count; i += 1) {
     const item = items[i];
     visible[i] = 1;
@@ -378,9 +378,9 @@ function tick(now: number, advance = true) {
   const dt = Math.min(48, Math.max(4, now - active.lastTime || 16));
   if (advance) active.lastTime = now;
   const omega = SPRING_OMEGA;
-  // Frame-rate independent jump detection: on a slower frame a genuine jump
-  // is still large, while ordinary continuous motion is allowed to cover more
-  // distance before it could be mistaken for a reflow jump.
+
+
+
   const jumpScale = Math.max(1, dt / 16.67);
   const jumpX = JUMP_X * jumpScale;
   const jumpY = JUMP_Y * jumpScale;
@@ -398,7 +398,7 @@ function tick(now: number, advance = true) {
   active.prevMainHeight = mainRect.height;
   const resizing = mainWidthDelta > 0.5 || mainHeightDelta > 0.5;
 
-  // Strip our translates so every measurement is a true layout box.
+
   clearTouched(active);
 
   let anyConnected = false;
@@ -449,16 +449,16 @@ function tick(now: number, advance = true) {
 
     const rawDx = layoutX[i] - prevX[i];
     const rawDy = layoutY[i] - prevY[i];
-    // Scroll moves boxes in the viewport on its own; do not treat that as a
-    // layout jump or scrolling would lag behind the wheel.
+
+
     const dx = rawDx + scrollDeltaX;
     const dy = rawDy + scrollDeltaY;
 
     let ox = offX[i];
     let oy = offY[i];
-    // Movement proportional to a small per-frame window/container size change
-    // is a continuous resize, not a reflow jump, even when the drag is fast.
-    // Large single-frame changes (maximize, snap, restore) still glide.
+
+
+
     const followsResize =
       resizing &&
       mainWidthDelta <= FOLLOW_RESIZE_FRAME &&
@@ -473,7 +473,7 @@ function tick(now: number, advance = true) {
       oy -= dy;
     }
     if (advance) {
-      // Exact critically damped spring step towards zero offset.
+
       let vx = velX[i];
       let vy = velY[i];
       const bx = vx + omega * ox;
@@ -504,8 +504,8 @@ function tick(now: number, advance = true) {
       const velocity = Math.abs(vx) > Math.abs(vy) ? Math.abs(vx) : Math.abs(vy);
       if (velocity > maxVelocity) maxVelocity = velocity;
     } else {
-      // Synchronous resize snapshot: capture a new reflow jump and write its
-      // offset immediately, without advancing the spring clock.
+
+
       offX[i] = ox;
       offY[i] = oy;
     }
@@ -513,7 +513,7 @@ function tick(now: number, advance = true) {
     prevY[i] = layoutY[i];
   }
 
-  // Write only the offset that differs from the nearest tracked ancestor.
+
   for (let i = 0; i < count; i += 1) {
     if (!active.visible[i]) continue;
     const parent = items[i].parent;
@@ -523,8 +523,8 @@ function tick(now: number, advance = true) {
     const ownY = offY[i] - parentY;
     if (Math.abs(ownX) < 0.05 && Math.abs(ownY) < 0.05) continue;
     const el = items[i].el;
-    // Preserve any existing inline/base translate (for example a switch thumb
-    // or a centered icon) by composing our offset on top of it.
+
+
     if (!active.originalTranslate.has(el)) {
       active.originalTranslate.set(el, {
         value: el.style.getPropertyValue("translate"),
@@ -575,10 +575,10 @@ function startGlide(useBaseline: boolean) {
   session = created;
   if (!created) return;
   if (useBaseline) {
-    // Resize events arrive after the browser has applied the new layout but
-    // before the frame is painted. Apply any jump offsets synchronously right
-    // here so the old boxes stay on screen and no one-frame flash can slip
-    // through, then let the rAF spring take over without double-stepping time.
+
+
+
+
     tick(now, false);
     if (session === created) created.raf = requestAnimationFrame(tick);
   } else {
@@ -586,20 +586,20 @@ function startGlide(useBaseline: boolean) {
   }
 }
 
-/**
- * Call right before a state change that can reflow the main area (sidebar
- * toggle, interface scale, explicit layout changes). Captures the current
- * boxes synchronously before the state change is applied.
- */
+
+
+
+
+
 export function beginLayoutGlide() {
   startGlide(false);
 }
 
-/**
- * Wire the reflow smoother to the app shell. Window resizes are handled after
- * the browser has applied the new size, so the previous idle boxes are used to
- * smooth any wrapping/reflow jump; resize-drag movement follows immediately.
- */
+
+
+
+
+
 export function initLayoutMotion(): () => void {
   if (typeof window === "undefined" || typeof document === "undefined") {
     return () => {};

@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import i18n from "@/i18n";
 import type {
   AccountRecord,
   BackupResult,
@@ -60,9 +61,7 @@ export function isTauri() {
 
 async function call<T>(command: string, args?: Record<string, unknown>): Promise<T> {
   if (!isTauri()) {
-    throw new Error(
-      "Lunex запущен вне Tauri. Запустите приложение через `npm run tauri:dev`.",
-    );
+    throw new Error(i18n.t("errors.not_tauri"));
   }
   return invoke<T>(command, args);
 }
